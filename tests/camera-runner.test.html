@@ -113,6 +113,11 @@ $("start").onclick = async () => {
       const reading = engine.read(measurement);
       const answer = engine.answer(reading, "character");
       $("out").textContent = JSON.stringify({ outcome, problems: validateMeasurement(measurement), quality: measurement.quality, frames: measurement.frames, seconds: Math.round(measurement.durationMs / 100) / 10, zones: measurement.zones, coverage: measurement.coverage, tier: measurement.context.captureTier, headline: reading.headline, answer: answer.lines.map((l) => l.text) }, null, 2);
+      // 한 번만 찍어도 "결과 복사"를 쓸 수 있게(연속 촬영과 같은 모양, 1번짜리)
+      const one = runOf({ outcome, measurement }, reading, answer);
+      report = { when: new Date().toISOString().slice(0, 10), summary: summarize([one]), runs: [one].map(({ parts, ...rest }) => rest) };
+      $("copy").disabled = false;
+      $("between").textContent = `1번 찍음. "결과 복사"로 붙여 넣으세요`;
     }
   } catch (error) {
     $("outcome").textContent = `오류: ${error.name} ${error.message}`;
@@ -144,6 +149,7 @@ $("repeat").onclick = async () => {
     runs.push(runOf(finished, reading, one.answer(reading, "character")));
     report = { when: new Date().toISOString().slice(0, 10), summary: summarize(runs), runs: runs.map(({ parts, ...rest }) => rest) };
     $("summary").textContent = JSON.stringify(report.summary, null, 2);
+    $("copy").disabled = false; // 중간에 멈춰도 그때까지 찍은 것을 복사할 수 있게
   }
   repeating = false;
   $("between").textContent = runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : "";
