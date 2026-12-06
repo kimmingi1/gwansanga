@@ -64,7 +64,7 @@ $("start").onclick = async () => {
     if (measurement) {
       const reading = engine.read(measurement);
       const answer = engine.answer(reading, "character");
-      $("out").textContent = JSON.stringify({ problems: validateMeasurement(measurement), quality: measurement.quality, frames: measurement.frames, tier: measurement.context.captureTier, headline: reading.headline, answer: answer.lines.map((l) => l.text) }, null, 2);
+      $("out").textContent = JSON.stringify({ outcome, problems: validateMeasurement(measurement), quality: measurement.quality, frames: measurement.frames, seconds: Math.round(measurement.durationMs / 100) / 10, zones: measurement.zones, coverage: measurement.coverage, tier: measurement.context.captureTier, headline: reading.headline, answer: answer.lines.map((l) => l.text) }, null, 2);
     }
   } catch (error) {
     $("outcome").textContent = `오류: ${error.name} ${error.message}`;
