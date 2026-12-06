@@ -15,7 +15,7 @@
 | `dist/features.js` | `src/engine/` | 가져옴 | 얼굴 점 478개에서 비율 계산 |
 | `dist/calibration.js` | `src/engine/` | 가져옴 | 기준값. 전시 데이터로 다시 계산할 것(KNOWN_ISSUES 4) |
 | `dist/capture.js`, `camera.js` | `src/engine/` | 가져옴 | 쓸 수 있는 프레임만 모으는 연속 측정, 카메라 |
-| `dist/parts.js`, `parts.json` | `src/engine/` | 가져옴 | 부위 카드 24개 규칙과 모아 온 원문 풀이(출처 포함) |
+| `dist/parts.js`, `parts.json` | `src/engine/` | 가져옴 | 부위 카드 24개 규칙과 모아 온 원문 풀이. 풀이마다 원문 구절(`from`)과 나온 곳 수(`n`)는 있지만 출처 책·사이트는 없다(2026-12-06 확인, HANDOFF.md 3) |
 | `dist/facets.js` | `src/engine/` | 고쳐서 | 부위와 방향마다 짧은 말. 말하기용으로 확장 |
 | `dist/story.js` | `src/engine/` | 고쳐서 | 풀이 재료. 네 갈래 성향 부분은 문제가 있었음 |
 | `dist/extras.js`, `sanjeong.js`, `ohaeng.js`, `pairs.js`, `age.js` | `src/engine/` | 가져옴(보류) | 턱 힘·웃음 차이, 삼정, 오행형, 짝 부위, 나이. 중간전시 본 화면은 말하지 않았다. 분석 화면의 근거로 쓸 수 있는지 판단 |
