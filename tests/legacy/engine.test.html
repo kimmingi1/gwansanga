@@ -1,0 +1,345 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>engine tests</title>
+<pre id="out">RUNNING</pre>
+<script>
+// A crash must not look like a test that is still running.
+for (const type of ["error", "unhandledrejection"]) window.addEventListener(type, (e) => { document.getElementById("out").textContent = `CRASHED ${e.message ?? e.reason?.stack ?? e.reason}`; });
+</script>
+<script type="module">
+import { estimatePose, frontalizePoints, canonicalPoints } from "../../src/engine/pose.js";
+import { computeFrontFeatures } from "../../src/engine/features.js";
+import { CALIBRATION } from "../../src/engine/calibration.js";
+import { StableCapture, weightedMedian } from "../../src/engine/capture.js";
+import { readParts } from "../../src/engine/parts.js";
+import { applyPoseResidual, POSE_RESIDUAL } from "../../src/engine/residual.js";
+import { mergeItems, composeStory } from "../../src/engine/story.js";
+import { extrasOf } from "../../src/engine/extras.js";
+import { FACETS } from "../../src/engine/facets.js";
+import { classifyOhaeng, ohaengLines, FORMS } from "../../src/engine/ohaeng.js";
+import { ageLines, AGE_STAGES } from "../../src/engine/age.js";
+import { judgePairs, pairLines, PAIR_RULES } from "../../src/engine/pairs.js";
+import { judgeSanjeong, sanjeongText, sanjeongParts, STOP_RULES } from "../../src/engine/sanjeong.js";
+
+const lines = [];
+let failed = 0;
+const check = (name, ok, detail = "") => { if (!ok) failed += 1; lines.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? "  " + detail : ""}`); };
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// ---------- features on the canonical face ----------
+const rad = (d) => (d * Math.PI) / 180;
+const yawR = (p, a) => ({ x: p.x * Math.cos(a) - p.z * Math.sin(a), y: p.y, z: p.x * Math.sin(a) + p.z * Math.cos(a) });
+const pitchR = (p, a) => ({ x: p.x, y: p.y * Math.cos(a) + p.z * Math.sin(a), z: -p.y * Math.sin(a) + p.z * Math.cos(a) });
+const rollR = (p, a) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a), z: p.z });
+const canonical = canonicalPoints(14);
+function pose3(points, yaw, pitch, roll, noise = 0, rng = Math.random) {
+  const out = {};
+  for (const [k, p] of Object.entries(points)) {
+    const q = rollR(pitchR(yawR(p, rad(yaw)), rad(pitch)), rad(roll));
+    out[k] = { x: q.x + 640 + (rng() - 0.5) * noise, y: q.y + 360 + (rng() - 0.5) * noise, z: q.z - 40 + (rng() - 0.5) * noise * 2 };
+  }
+  return out;
+}
+const truth = computeFrontFeatures(canonical);
+const CALIBRATION_CENTERS = () => Object.fromEntries(Object.entries(CALIBRATION).map(([k, c]) => [k, c.center]));
+const featureKeys = Object.keys(CALIBRATION).filter((k) => k in truth);
+
+check("canonical thirds are within one step of the measured people", ["upperThird", "middleThird", "lowerThird"].every((k) => Math.abs(truth[k] - CALIBRATION[k].center) < CALIBRATION[k].scale),
+  `${truth.upperThird.toFixed(1)}/${truth.middleThird.toFixed(1)}/${truth.lowerThird.toFixed(1)}`);
+{
+  let worst = 0;
+  let worstKey = "";
+  for (const key of featureKeys) {
+    if (key === "symmetry" || CALIBRATION[key].from === "people") continue;
+    const z = Math.abs(truth[key] - CALIBRATION[key].center) / CALIBRATION[key].scale;
+    if (z > worst) { worst = z; worstKey = key; }
+  }
+  check("canonical face sits at the center of every ratio still calibrated on it", worst < 0.12, `worst ${worstKey} ${worst.toFixed(3)} steps`);
+}
+
+// full pipeline: rotate, frontalize, measure
+for (const [yaw, pitch, roll] of [[22, 0, 0], [-24, 12, 0], [0, -18, 0], [15, 15, 6], [-20, -10, -8]]) {
+  const rotated = pose3(canonical, yaw, pitch, roll);
+  const fixed = computeFrontFeatures(frontalizePoints(rotated, estimatePose(rotated)));
+  const raw = computeFrontFeatures(rotated);
+  const stepErr = (f) => Math.max(...featureKeys.filter((k) => !["symmetry", "eyeTilt", "mouthLift"].includes(k)).map((k) => Math.abs(f[k] - truth[k]) / (CALIBRATION[k].captureScale ?? CALIBRATION[k].scale)));
+  check(`pose ${yaw}/${pitch}/${roll}: corrected within 0.05 steps, raw is off`, stepErr(fixed) < 0.05 && stepErr(raw) > 0.2, `corrected ${stepErr(fixed).toFixed(3)} raw ${stepErr(raw).toFixed(2)} steps`);
+  check(`pose ${yaw}/${pitch}/${roll}: eye tilt and mouth lift survive head tilt`, near(fixed.eyeTilt, truth.eyeTilt, 0.5) && near(fixed.mouthLift, truth.mouthLift, 0.3), `eyeTilt ${fixed.eyeTilt.toFixed(2)} vs ${truth.eyeTilt.toFixed(2)}, raw ${raw.eyeTilt.toFixed(2)}`);
+}
+
+// ---------- continuous capture ----------
+{
+  // A face away from every decision line: wider jaw, longer lower part.
+  const variant = canonicalPoints(14);
+  variant.jawLeft.x *= 1.14;
+  variant.jawRight.x *= 1.14;
+  variant.chin.y *= 1.06;
+  const variantTruth = computeFrontFeatures(variant);
+  let seed = 11;
+  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const good = { pose: { yaw: 0, pitch: 0, roll: 0 }, blend: {}, faceFill: 0.5, centerOffset: 0.02 };
+  const cap = new StableCapture();
+  check("accepts a clean frontal frame", cap.assess(good).ok);
+  check("rejects a smile", cap.assess({ ...good, blend: { mouthSmileLeft: 0.6, mouthSmileRight: 0.6 } }).reason === "smile");
+  check("rejects an open mouth", cap.assess({ ...good, blend: { jawOpen: 0.4 } }).reason === "mouth-open");
+  check("ignores a blink without scolding", cap.assess({ ...good, blend: { eyeBlinkLeft: 0.9, eyeBlinkRight: 0.9 } }).reason === "blink");
+  check("rejects a large turn", cap.assess({ ...good, pose: { yaw: 40, pitch: 0, roll: 0 } }).reason === "yaw");
+  check("rejects head too far up", cap.assess({ ...good, pose: { yaw: 0, pitch: 30, roll: 0 } }).reason === "pitch-up");
+  check("rejects a tiny face", cap.assess({ ...good, faceFill: 0.1 }).reason === "far");
+  check("a turned head counts less than a frontal one", cap.assess({ ...good, pose: { yaw: 20, pitch: 0, roll: 0 } }).weight < cap.assess(good).weight);
+  {
+    // 60 frames on the left read 10, 5 on the right read 14, 10 in front read 12:
+    // the left side must not drown out the right side.
+    const g = new StableCapture();
+    const put = (n, yaw, v) => { for (let i = 0; i < n; i += 1) g.add({ x: v }, 1, { yaw, pitch: 0 }); };
+    put(60, 15, 10); put(5, -15, 14); put(10, 0, 12);
+    const est = g.estimate().x;
+    check("both sides count the same however long one was held", Math.abs(est - 12) < 0.01, `estimate ${est.toFixed(2)} (plain median would be 10)`);
+  }
+  {
+    // Iris ruler: a face with a 1.17 cm iris must read its real width at any turn.
+    const withIris = canonicalPoints(14);
+    const half = 0.585 * 14;
+    const ec = (o, i) => ({ x: (withIris[o].x + withIris[i].x) / 2, y: (withIris[o].y + withIris[i].y) / 2, z: (withIris[o].z + withIris[i].z) / 2 });
+    const l = ec("eyeLeftOuter", "eyeLeftInner"), r = ec("eyeRightOuter", "eyeRightInner");
+    Object.assign(withIris, {
+      irisLeftA: { ...l, x: l.x - half }, irisLeftB: { ...l, x: l.x + half },
+      irisRightA: { ...r, x: r.x - half }, irisRightB: { ...r, x: r.x + half },
+    });
+    const widthCm = Math.abs(withIris.faceLeft.x - withIris.faceRight.x) / 14;
+    const errors = [-24, -12, 0, 12, 24].map((yaw) => {
+      const rotated = pose3(withIris, yaw, 0, 0);
+      const pose = estimatePose(rotated);
+      const mm = computeFrontFeatures(frontalizePoints(rotated, pose)).faceWidthMm;
+      return Math.abs(mm / 10 - widthCm) / widthCm;
+    });
+    check("real face width from the iris ruler holds at every turn", Math.max(...errors) < 0.04, `worst error ${(Math.max(...errors) * 100).toFixed(1)}%, width ${widthCm.toFixed(1)} cm`);
+  }
+  {
+    const partsContent = await (await fetch("../../src/engine/parts.json")).json();
+    const withHair = readParts({ ...CALIBRATION_CENTERS(), upperThird: NaN, upperThirdHair: 38, middleThirdHair: 28, lowerThirdHair: 34 }, partsContent).all.find((p) => p.id === "thirds");
+    check("the thirds card reads the hairline value when it is there", withHair && withHair.key === "upperThirdHair" && withHair.dir === "high" && /머리선/.test(withHair.mine), withHair ? `${withHair.key} ${withHair.dir} | ${withHair.mine}` : "no card");
+  }
+  check("weighted median ignores outliers", weightedMedian([[1, 1], [1.1, 1], [0.9, 1], [50, 1], [1.05, 1]]) < 1.2);
+
+  function sweep(kind) {
+    const c = new StableCapture();
+    let frames = 0;
+    while (!c.isDone(CALIBRATION) && frames < 900) {
+      const t = frames / 20;
+      const yaw = kind === "turn" ? 24 * Math.sin(t) : 8 * Math.sin(t * 0.7);
+      const pitch = kind === "turn" ? 6 * Math.sin(t * 1.3) : 17 * Math.sin(t);
+      const roll = 6 * Math.sin(t * 0.5);
+      const smiling = frames % 17 === 0;
+      const rotated = pose3(variant, yaw, pitch, roll, 1.2, rng);
+      const pose = estimatePose(rotated);
+      const verdict = c.assess({ pose, blend: smiling ? { mouthSmileLeft: 0.7, mouthSmileRight: 0.7 } : {}, faceFill: 0.5, centerOffset: 0.03 });
+      if (verdict.ok) c.add(computeFrontFeatures(frontalizePoints(rotated, pose)), verdict.weight, pose);
+      frames += 1;
+    }
+    return { c, frames };
+  }
+  const a = sweep("turn");
+  const b = sweep("nod");
+  const sa = a.c.snapshot(CALIBRATION);
+  const sb = b.c.snapshot(CALIBRATION);
+  check("sweeping left and right finishes by itself", a.c.isDone(CALIBRATION), `${a.frames} frames, stability ${sa.stability.toFixed(2)}`);
+  check("nodding up and down finishes by itself", b.c.isDone(CALIBRATION), `${b.frames} frames, stability ${sb.stability.toFixed(2)}`);
+  check("a left-right sweep covers front and both sides", a.c.nextZone === null, JSON.stringify(a.c.snapshot(CALIBRATION).zones));
+  {
+    const g = new StableCapture();
+    const add = (yaw, n) => { for (let i = 0; i < n; i += 1) g.add({ noseWidth: 25 }, 1, { yaw, pitch: 0, roll: 0 }); };
+    add(0, 60);
+    check("front only: asks for the left turn next", g.nextZone === "left" && !g.isDone(CALIBRATION));
+    add(15, 12);
+    check("after the left turn: asks for the right", g.nextZone === "right");
+    add(-15, 12);
+    check("all three covered: nothing left to ask", g.nextZone === null);
+    const h = new StableCapture();
+    for (let i = 0; i < 80; i += 1) h.add({ noseWidth: 25 }, 1, { yaw: 0, pitch: 0, roll: 0 }, i * 250);
+    check("someone who never turns still finishes after the time limit", h.zoneTimedOut && h.isDone(CALIBRATION));
+  }
+  const stepGap = (x, y) => Math.max(...["upperThird", "middleThird", "lowerThird", "openMeasure", "noseWidth", "mouthNose", "jawCheek", "faceRatio"].map((k) => Math.abs(x.values[k] - y.values[k]) / CALIBRATION[k].scale));
+  check("two different head movements give the same ratios", stepGap(sa, sb) < 0.2, `largest gap ${stepGap(sa, sb).toFixed(3)} steps`);
+  const toTruth = Math.max(...["upperThird", "middleThird", "lowerThird", "openMeasure", "noseWidth", "mouthNose", "jawCheek", "faceRatio"].map((k) => Math.abs(sa.values[k] - variantTruth[k]) / CALIBRATION[k].scale));
+  check("pooled ratios stay close to the straight-on truth", toTruth < 0.2, `${toTruth.toFixed(3)} steps`);
+  check("snapshot reports the angles covered", sa.coverage.yaw[1] - sa.coverage.yaw[0] > 20 && sb.coverage.pitch[1] - sb.coverage.pitch[0] > 15);
+
+  {
+    const c = new StableCapture();
+    for (let i = 0; i < 30; i += 1) c.add({ x: 1 }, 1, { yaw: 0, pitch: 4 + (i % 3), roll: -2 }, i * 30, 0.45);
+    const ctx = c.captureContext();
+    check("capture context gives the mean up/down angle, tilt and face height", Math.abs(ctx.capturePitchMean - 5) < 0.2 && Math.abs(ctx.captureRollAbs - 2) < 1e-9 && Math.abs(ctx.captureFill - 0.45) < 1e-9 && ctx.capturePitchSd > 0, JSON.stringify(ctx));
+    check("capture context is empty before any frame", Object.keys(new StableCapture().captureContext()).length === 0);
+    const f = new StableCapture();
+    for (let i = 0; i < 10; i += 1) f.add({ x: 1 }, 1, { yaw: 0, pitch: 0 }, i * 30, 0.45, { foreheadFace: 0.5 + (i % 2) });
+    check("capture context keeps the mean the head-angle correction took off", Math.abs(f.captureContext().residFix_foreheadFace - 1) < 1e-9, JSON.stringify(f.captureContext()));
+  }
+}
+
+// ---------- leftover head-angle correction ----------
+{
+  const same = applyPoseResidual(truth, { yaw: 0, pitch: 0, roll: 0 });
+  check("no change at a straight-on pose", featureKeys.every((k) => same[k] === truth[k]));
+  const nod = applyPoseResidual(truth, { yaw: 0, pitch: 20, roll: 0 });
+  check("looking up 20 degrees moves lower third down and jaw ratio down", nod.lowerThird < truth.lowerThird - 2 && nod.jawCheek < truth.jawCheek - 3, `lower ${nod.lowerThird.toFixed(2)} jaw ${nod.jawCheek.toFixed(2)}`);
+  const sum = (v) => v.upperThird + v.middleThird + v.lowerThird;
+  for (const pose of [{ yaw: 0, pitch: 20 }, { yaw: 26, pitch: -15 }, { yaw: -20, pitch: 10 }]) {
+    check(`thirds still add up to 100 at yaw ${pose.yaw} pitch ${pose.pitch}`, near(sum(applyPoseResidual(truth, pose)), sum(truth), 1e-6));
+  }
+  const far = applyPoseResidual(truth, { yaw: 80, pitch: 80 });
+  const edge = applyPoseResidual(truth, { yaw: 30, pitch: 25 });
+  check("never extrapolates beyond the fitted range", featureKeys.every((k) => far[k] === edge[k]));
+  check("keeps keys it does not know about", applyPoseResidual({ ...truth, extra: 5 }, { yaw: 10, pitch: 10 }).extra === 5);
+  check("every residual key is a calibrated ratio", Object.keys(POSE_RESIDUAL).every((k) => CALIBRATION[k]));
+}
+
+{
+  // The kind of person must not pile up on a few kinds (story.js AXIS_BASE).
+  const partsContent = await (await fetch("../../src/engine/parts.json")).json();
+  let seed = 5;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const first = {};
+  const N = 800;
+  for (let i = 0; i < N; i++) {
+    const v = {};
+    for (const [k, c] of Object.entries(CALIBRATION)) v[k] = c.center + c.scale * gauss();
+    // the brow line sits about 8.6 points above the glabella and the nose tip 5.45 above the nose bottom (canonical face): see story.js AXIS_BASE
+    v.stopMiddle = v.middleThird + 3.15 + 0.8 * gauss();
+    v.stopLower = v.lowerThird + 5.45;
+    const parts = readParts(v, partsContent);
+    const lead = composeStory(parts.all, null, extrasOf(v, parts.all)).poles[0] ?? "even";
+    first[lead] = (first[lead] ?? 0) + 1;
+  }
+  const kinds = ["drive+", "drive-", "social+", "social-", "feel+", "feel-", "steady+", "steady-"];
+  const top = Math.max(...kinds.map((k) => (first[k] ?? 0) / N));
+  const low = Math.min(...kinds.map((k) => (first[k] ?? 0) / N));
+  check("no kind of person takes more than 20% of random faces", top <= 0.2, `top ${(top * 100).toFixed(1)}%`);
+  check("every kind of person shows up in at least 5%", low >= 0.05, `lowest ${(low * 100).toFixed(1)}%`);
+}
+
+{
+  // 삼정 as the old text cuts it (sanjeong.js, features.js stopFeatures)
+  const canon = computeFrontFeatures(canonicalPoints(14));
+  const sum = canon.stopUpper + canon.stopMiddle + canon.stopLower;
+  check("the three zones (停) add up to 100", near(sum, 100, 0.01), `sum ${sum.toFixed(3)}`);
+  check("middle over lower zone on the canonical face at the nose tip is 0.7", canon.stopMidLow > 0.65 && canon.stopMidLow < 0.8, `ratio ${canon.stopMidLow.toFixed(3)}`);
+  check("the nose bottom cut gives a longer middle zone, kept for comparison", Number.isFinite(canon.stopMidLowBase) && canon.stopMidLowBase > canon.stopMidLow);
+  const canonJudge = judgeSanjeong(canon);
+  check("the canonical face reads as even with the stand-in centre", canonJudge && canonJudge.state === "even", `gap ${canonJudge?.gap.toFixed(3)}`);
+  const cut = (middle, lower) => judgeSanjeong({ stopMiddle: middle, stopLower: lower });
+  check("zones at the balanced reference read as even", cut(34.6, 45.4).state === "even" && cut(36, 44).state === "even");
+  check("a clearly longer lower zone is told", cut(28, 52).state === "lowerLong" && cut(28, 52).gap < 0);
+  check("a clearly longer middle zone is told", cut(40, 40).state === "middleLong" && cut(40, 40).gap > 0);
+  const edge = STOP_RULES.evenWithin;
+  const at = (gap) => judgeSanjeong({ stopMiddle: 100 * (1 + (STOP_RULES.center + gap) / 2), stopLower: 100 * (1 - (STOP_RULES.center + gap) / 2) });
+  check("the band is symmetric around the reference", at(edge * 0.95).state === "even" && at(-edge * 0.95).state === "even" && at(edge * 1.1).state === "middleLong" && at(-edge * 1.1).state === "lowerLong");
+  check("no judgement without the zone values", judgeSanjeong({}) === null && judgeSanjeong({ stopMiddle: NaN, stopLower: 40 }) === null);
+  check("an equal face is told by a sentence, not a part", sanjeongParts(cut(34.6, 45.4)).length === 0 && /삼정의 균형/.test(sanjeongText(cut(34.6, 45.4))));
+  const longPart = sanjeongParts(cut(28, 52))[0];
+  check("a long zone becomes one part the story can fold in", longPart && longPart.id === "thirds" && longPart.key === "lowerThird" && longPart.dir === "high" && longPart.z >= 1);
+  check("no dash in the 삼정 sentences", !/[\u2014\u2013]/.test(["even", "middleLong", "lowerLong"].map((state) => sanjeongText({ state })).join(""))); 
+  const partsContent = await (await fetch("../../src/engine/parts.json")).json();
+  const skew = { ...Object.fromEntries(Object.entries(CALIBRATION).map(([k, c]) => [k, c.center])), lowerThird: CALIBRATION.lowerThird.center + 3 * CALIBRATION.lowerThird.scale, upperThird: CALIBRATION.upperThird.center };
+  const thirdsCard = readParts(skew, partsContent).all.find((c) => c.id === "thirds");
+  check("the thirds card no longer reads the middle and lower zone", !thirdsCard || thirdsCard.key === "upperThird", `key ${thirdsCard?.key}`);
+  const even = { ...Object.fromEntries(Object.entries(CALIBRATION).map(([k, c]) => [k, c.center])), stopMiddle: 34.6, stopLower: 45.4 };
+  const evenParts = readParts(even, partsContent);
+  const story = composeStory(evenParts.all, null, extrasOf(even, evenParts.all));
+  check("the first page tells the 삼정 frame before the parts", story.pages[0].body.some((line) => line.includes("삼정의 균형")));
+  const longer = { ...even, stopMiddle: 28, stopLower: 52 };
+  const longerParts = readParts(longer, partsContent);
+  const longStory = composeStory(longerParts.all, null, extrasOf(longer, longerParts.all));
+  check("an unequal face says which zone is long", longStory.pages[0].body.some((line) => line.includes("하정이 길면")));
+}
+
+{
+  // 형 (오행형) and 지금의 나이 (ohaeng.js, age.js)
+  const mid = Object.fromEntries(Object.entries(CALIBRATION).map(([k, c]) => [k, c.center]));
+  const face = (o) => ({ ...mid, ...o });
+  const C = CALIBRATION;
+  check("a long face with a wide forehead and narrow jaw is 목형", classifyOhaeng(face({ faceRatio: C.faceRatio.center - 4 * C.faceRatio.scale, foreheadFace: 90, jawCheek: 72 }), C).id === "wood");
+  check("a jaw wider than the forehead is 화형", classifyOhaeng(face({ foreheadFace: 82, jawCheek: 82, faceRatio: C.faceRatio.center }), C).id === "fire");
+  check("wide forehead and wide jaw is 금형", classifyOhaeng(face({ foreheadFace: 91, jawCheek: 90 }), C).id === "metal");
+  check("a wide face with a round chin is 수형", classifyOhaeng(face({ faceRatio: C.faceRatio.center + 4 * C.faceRatio.scale, chinWidth: C.chinWidth.center - 3 * C.chinWidth.scale, foreheadFace: 84, jawCheek: 79 }), C).id === "water");
+  check("an even face is 토형", classifyOhaeng(face({}), C).id === "earth");
+  check("no form without the width values", classifyOhaeng({}, C) === null);
+  let seed = 11;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const share = {};
+  for (let i = 0; i < 2000; i++) {
+    const v = {};
+    for (const k of ["faceRatio", "jawCheek", "foreheadFace", "chinWidth"]) v[k] = C[k].center + C[k].scale * gauss();
+    const f = classifyOhaeng(v, C).id;
+    share[f] = (share[f] ?? 0) + 1;
+  }
+  const shares = Object.values(share).map((n) => n / 2000);
+  check("random faces give all five forms, none over 35% or under 8%", Object.keys(share).length === 5 && Math.max(...shares) <= 0.35 && Math.min(...shares) >= 0.08, JSON.stringify(share));
+  const lines = ohaengLines(classifyOhaeng(face({ foreheadFace: 91, jawCheek: 90 }), C));
+  check("the form sentence names the form and has no dash", /금형/.test(lines.join("")) && !/[\u2014\u2013]/.test(lines.join("")));
+  check("every form has a look and a trait", Object.values(FORMS).every((f) => f.look && f.trait));
+
+  const partsContent = await (await fetch("../../src/engine/parts.json")).json();
+  const all = readParts(face({ browLength: C.browLength.center + 3 * C.browLength.scale }), partsContent).all;
+  const lines30 = ageLines(all, 30);
+  check("the 30s are told from the brows and eyes", /눈썹과 눈/.test(lines30[0]) && lines30.length >= 2, lines30[1]);
+  check("every age group has places and part cards", [20, 30, 40, 50].every((a) => AGE_STAGES[a].places && AGE_STAGES[a].ids.every((id) => partsContent.cards.some((c) => c.id === id))));
+  check("the part name takes the right particle", /눈 사이는/.test(ageLines(readParts(face({ eyeGap: C.eyeGap.center + 3 * C.eyeGap.scale }), partsContent).all, 30).join("")) && !/사이은/.test(lines30.join("")));
+  check("no age lines without an age group", ageLines(all, null).length === 0);
+  const flat = ageLines(readParts(face({}), partsContent).all, 40);
+  check("a face with nothing standing out in the 40s is told as steady", flat.length === 2 && /무난하게/.test(flat[1]));
+  const v = face({ foreheadFace: 91, jawCheek: 90 });
+  const ps = readParts(v, partsContent);
+  const story = composeStory(ps.all, { name: "각진형", text: "각진형입니다. 둘째 문장입니다." }, extrasOf(v, ps.all, 20));
+  {
+    const told = ps.all.length ? story.pages.slice(2, 5).map((pg) => pg.body.join(" ")).join(" ") : "";
+    check("a wide nose is read as a vessel for money and the strength to keep it", /재물을 잘 지키는 힘/.test(JSON.stringify(FACETS["noseWidth.high"])));
+    check("part names carry the id of their card (so the face picture can light the part)", story.pages.slice(1, 5).some((pg) => pg.body.some((l) => /⟪[A-Za-z0-9]+\|[^⟫]+⟫/.test(l))));
+    check("each part of a passage is its own paragraph", story.pages.slice(1, 5).some((pg) => pg.body.some((l) => l.includes("\n"))));
+    check("the aside mark only starts a paragraph", story.pages.every((pg) => pg.body.every((l) => l.split("\n").every((par) => !par.includes("§") || par.startsWith("§")))));
+    check("the temperament page and pages 3 to 5 follow the parts of the face (a bold part name before each reading)", story.pages.slice(1, 5).some((pg) => pg.body.some((l) => /⟪[^⟫]+⟫/.test(l))), told.slice(0, 200));
+    check("no page lists more than 6 parts", story.pages.slice(0, 4).every((pg) => pg.rows.every((r) => r.basis.filter((x) => x.items?.length).length <= 6)));
+  }
+  check("the story opens with the form, not the plain shape sentence", story.pages[0].body[0].includes("금형") && !story.pages[0].body.some((l) => l.includes("각진형")));
+  check("the 시기 page begins with the decade reading", story.pages[4].body[0].includes("20대"));
+  const noForm = composeStory(ps.all, { name: "각진형", text: "각진형입니다. 둘째 문장입니다." }, { lines: [], size: null, stop: null, frame: [] });
+  check("without a form the plain shape sentence is kept", noForm.pages[0].body[0].includes("각진형"));
+}
+
+{
+  // 예외 (pairs.js): the most mismatched pair
+  const C = CALIBRATION;
+  const mid = Object.fromEntries(Object.entries(C).map(([k, c]) => [k, c.center]));
+  const face = (o) => ({ ...mid, foreheadFace: 85.71, jawCheek: 80.4, cheekAsym: 3.0, ...o });
+  const canonAsym = computeFrontFeatures(canonicalPoints(14)).cheekAsym;
+  check("the canonical face has even cheekbone sides", canonAsym >= 0 && canonAsym < 1, `cheekAsym ${canonAsym?.toFixed(2)}`);
+  check("an average face has even pairs", judgePairs(face({}), C).kind === "balanced");
+  const wide = judgePairs(face({ foreheadFace: 92, jawCheek: 76 }), C);
+  check("a wide forehead over a narrow jaw is the 福德宮 pair, told as late", wide.kind === "fortune" && wide.dir === "wide" && /말년/.test(pairLines(wide).join("")));
+  const narrow = judgePairs(face({ foreheadFace: 80, jawCheek: 84 }), C);
+  check("a narrow forehead over a wide jaw is told as early", narrow.kind === "fortune" && narrow.dir === "narrow" && /초년/.test(pairLines(narrow).join("")));
+  check("two unlike eyes are told without inventing a result", (() => { const e = judgePairs(face({ eyeAsym: C.eyeAsym.center + 3 * C.eyeAsym.scale }), C); const t = pairLines(e).join(""); return e.kind === "eyes" && /두 눈/.test(t) && !/운이|운을|복이|재물|형제|말년|초년/.test(t); })());
+  check("two unlike cheekbones are told without inventing a result", (() => { const e = judgePairs(face({ cheekAsym: 9 }), C); const t = pairLines(e).join(""); return e.kind === "cheeks" && /광대/.test(t) && !/운이|운을|복이|재물|형제|말년|초년/.test(t); })());
+  check("only the most mismatched pair is told", judgePairs(face({ eyeAsym: C.eyeAsym.center + 5 * C.eyeAsym.scale, foreheadFace: 88, jawCheek: 78 }), C).kind === "eyes");
+  check("no pair judgement without any measure", judgePairs({}, C) === null && pairLines(null).length === 0);
+  check("brows and half stay out of the pairs", !["brow", "brows", "nose"].includes(judgePairs(face({ browLength: 1 }), C).kind));
+  check("the pair sentences have no dash and no half-brother", !/[\u2014\u2013]|이복|異母/.test(["balanced", "eyes", "cheeks"].map((kind) => pairLines({ kind }).join("")).concat(pairLines({ kind: "fortune", dir: "wide" }), pairLines({ kind: "fortune", dir: "narrow" })).join("")));
+  const partsContent = await (await fetch("../../src/engine/parts.json")).json();
+  const v = face({ foreheadFace: 92, jawCheek: 76 });
+  const ps = readParts(v, partsContent);
+  const story = composeStory(ps.all, null, extrasOf(v, ps.all, 30));
+  check("the first page tells the pair after the frame", story.pages[0].body.some((l) => l.includes("마주 보는 짝")));
+  void PAIR_RULES;
+}
+
+{
+  const merged = mergeItems(["고르지 않은 부모운과 부부운", "고르지 않은 부모운", "재치"]);
+  check("an item inside a longer one is dropped", merged.length === 2 && merged[0] === "고르지 않은 부모운과 부부운");
+  check("items told on an earlier page are skipped", mergeItems(["재치", "정"], new Set(["재치"])).join() === "정");
+}
+
+lines.push(failed === 0 ? "ALL PASSED" : `${failed} FAILED`);
+document.getElementById("out").textContent = lines.join("\n");
+</script>

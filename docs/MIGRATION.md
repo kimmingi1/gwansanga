@@ -73,6 +73,32 @@
 
 ## 가져온 뒤 할 일
 
-1. `src/engine`의 import 경로가 이 저장소에서도 풀리는지 확인한다(스크립트가 `?v=` 캐시 표시는 뗀다).
-2. `tests/legacy`를 돌려 본다. 옛 시험이 옛 경로를 가정하면 고친다.
+1. ~~`src/engine`의 import 경로가 이 저장소에서도 풀리는지 확인한다(스크립트가 `?v=` 캐시 표시는 뗀다).~~ 했음(아래).
+2. ~~`tests/legacy`를 돌려 본다. 옛 시험이 옛 경로를 가정하면 고친다.~~ 했음(아래).
 3. `docs/DECISIONS.md`의 항목을 정한다.
+
+## 가져온 뒤 고친 것 (2026-12-06, 옛 커밋 `48e91cd`)
+
+가져온 파일 중 아래는 이미 이 저장소에 맞게 고쳤다. **`import-from-old.mjs --force`로 다시 가져오면 이 수정이 덮어써진다.**
+
+- `src/engine/talk/kit.js` (새로 씀): `capture-room.js`가 쓰는 `h`, `cropFace`만 옛 `dist/talk/kit.js`에서 옮겼다. 옛 파일의 나머지(개발용 그린 얼굴, 옛 화면의 사진 카드)는 버림.
+- `src/engine/talk/faces.js` (새로 씀): `spoken.js`가 인연 풀이에서 부위 이름을 쓰려고 옛 `couple.js`의 `FACES`를 불렀다. 한국어 이름(`ko`)만 옮겼다. 연인 사진용 영어 문구는 연인 사진을 둘지 정할 때까지 옛 저장소에 둔다(보류). `spoken.js`, `bond.js`(주석)는 `faces.js`를 보게 바꿈.
+- `tests/legacy/*`, `tools/legacy/phrases.mjs`: `../dist/` 경로를 `../../src/engine/`으로, `phrases.mjs`가 쓰는 문서는 `../../docs/legacy/PHRASES.md`로 바꿈. `talk.test.mjs`는 `couple.js` 대신 `faces.js`.
+- `tests/legacy/engine.test.html`: 가져오지 않은 모듈(`reading`, `interpret`, `hair`, `collect`, `portrait`, `content.json`)의 시험을 뺐다. 그 시험들은 옛 저장소에 남아 있다. 나머지(자세 보정, 연속 측정, 부위 카드, 삼정, 오행, 나이, 짝 부위, 풀이 재료)는 그대로.
+
+### 시험 결과 (위 수정 뒤)
+
+| 시험 | 실행 | 결과 |
+|---|---|---|
+| `tests/legacy/talk.test.mjs` | `node --test` | 20개 통과 |
+| `tests/legacy/camera.test.mjs` | `node` | 6개 통과 (중간의 `Error: busy`는 시험이 일부러 만든 것) |
+| `tests/legacy/pose.test.html` | 브라우저 | 모두 통과 |
+| `tests/legacy/canonical-values.html` | 브라우저 | 값 표만 보여 줌(판정 없음) |
+| `tests/legacy/engine.test.html` | 브라우저 | 2개 실패, 나머지 통과 |
+
+`engine.test.html`의 실패 2개는 옛 저장소에서도 똑같은 숫자로 실패한다(가져오면서 생긴 것이 아님). 기준값을 실제 사람 측정으로 옮긴 뒤 표준 얼굴과 기준값이 어긋난 것이고, 기준값을 다시 계산할 때(KNOWN_ISSUES 4) 같이 본다.
+
+- `canonical thirds are within one step of the measured people` (28.3/30.3/41.4)
+- `the canonical face reads as even with the stand-in centre` (gap -0.153)
+
+브라우저 시험은 저장소 맨 위 폴더를 서버로 띄워야 한다(`public`만 띄우면 `src/`가 안 보인다). 아무 정적 파일 서버나 저장소 폴더에서 띄우고 `/tests/legacy/engine.test.html`을 연다.
