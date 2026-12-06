@@ -118,7 +118,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
    브라우저에서 `src/`가 보이려면 `public/`이 아니라 **저장소 맨 위 폴더를 서버로** 띄운다(`/public/character.html`로 연다).
 3. 카메라 없이 개발할 때는 `startMeasurement({ source: "sample" })`에 `addValues`로 값을 넣는다. `tests/contract.test.mjs`의 "3D 스캐너 자리" 시험이 예다.
 4. 캐릭터가 답을 말할 때: `engine.answer(reading, topic)`의 `lines[].text`를 차례로 TTS와 립싱크에 넣고, `message("answer.start", { answerId: u.id, utterance: u })`를 보낸 뒤 줄을 시작할 때마다 `message("speech.line", { answerId: u.id, topic, index })`, 끝나면 `message("answer.end", { answerId: u.id, topic, outcome })`(`done`, `interrupted`, `error`)를 보낸다. 분석 화면이 `hello`를 보내면 `state`에 이어 `sync`로 지금 모습을 보내고, 분석 화면이 `rendered`를 보내면 `analysisShown`을 일으킨다(CONTRACT.md 4절).
-5. 시험: `node --test tests/contract.test.mjs`, `node tests/flow.test.mjs`, `node tests/sync.e2e.mjs`. 지금 `sync.e2e.mjs`의 시험 서버는 `public/`만 내보내서, `/src/engine/api.js`를 쓰는 통합 시험은 저장소 맨 위를 내보내도록 고쳐야 한다(공유 파일, `contract:` PR).
+5. 시험: `node --test tests/contract.test.mjs`, `node tests/flow.test.mjs`, `node tests/sync.e2e.mjs`. 브라우저 시험 서버도 저장소 루트 기준으로 `/public/`과 `/src/`를 제공한다.
 
 ## 7. 남은 일
 
