@@ -8,6 +8,14 @@
   body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; max-width: 900px; }
   video { width: 480px; max-width: 100%; transform: scaleX(-1); background: #222; border-radius: 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .stage { position: relative; width: 480px; max-width: 100%; }
+  .stage video { width: 100%; display: block; }
+  #cue { position: absolute; left: 0; right: 0; bottom: 14px; margin: 0 auto; width: fit-content; max-width: 92%; text-align: center;
+    font-size: 24px; font-weight: 700; color: #fff; background: rgba(0,0,0,.62); padding: 6px 16px; border-radius: 10px; }
+  #cue:empty { display: none; }
+  #cue.ask { background: rgba(20,110,60,.82); }
+  #bar { height: 8px; background: #ddd; border-radius: 4px; margin-top: 6px; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: #2e8b57; transition: width .2s; }
   .guide { background: #fff8e1; border: 1px solid #f0d98a; border-radius: 8px; padding: 10px 14px; }
   .guide ol { margin: 6px 0; padding-left: 22px; }
   pre { background: #f4f4f4; padding: 10px; border-radius: 6px; max-height: 420px; overflow: auto; font-size: 12px; }
@@ -22,7 +30,7 @@
   <ol>
     <li>노트북이면 그대로, 휴대폰이면 <b>가로로 눕혀서</b> 얼굴이 화면 가운데 오게 둔다. 밝은 곳이 좋다.</li>
     <li>아래 "모델"이 GPU나 CPU로 바뀌면 "연속 촬영 시작"을 누르고 카메라를 <b>허용</b>한다.</li>
-    <li>5번 찍는다. 매번 정면을 보다가 "다음 방향"에 맞춰 고개를 왼쪽, 오른쪽으로 살짝 돌린다. 촬영 사이 3초는 정면으로.</li>
+    <li>5번 찍는다. 카메라 화면 위 <b>초록 글씨</b>대로 정면을 보고, 고개를 화면 왼쪽, 오른쪽으로 살짝(15도쯤) 돌린다. 검은 글씨는 고칠 것(더 가까이 등)이다. 촬영 사이 3초는 정면으로.</li>
     <li>끝나면 "결과 복사"를 눌러 받은 사람에게 붙여 보낸다.</li>
   </ol>
   카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. 복사되는 것은 풀이 문장의 이름과 판정뿐이다.
@@ -34,7 +42,11 @@
   <button id="repeat">연속 촬영 시작</button> <button id="copy" disabled>결과 복사</button>
   <span id="between"></span></p>
 <div class="row">
-  <video id="video" muted playsinline></video>
+  <div class="stage">
+    <video id="video" muted playsinline></video>
+    <div id="cue"></div>
+    <div id="bar"><i></i></div>
+  </div>
   <div id="state">
     <div>모델: <b id="model">읽는 중</b></div>
     <div>이유: <b id="reason">-</b></div>
@@ -52,6 +64,7 @@ import { createEngine, loadPartsContent } from "../src/engine/api.js";
 import { prepareCamera, runCamera, cameraDelegate } from "../src/engine/camera-runner.js";
 import { validateMeasurement } from "../src/contract/schema.js";
 import { runOf, summarize } from "../tools/repeat-summary.mjs";
+import { troubleVoice } from "../src/engine/capture.js";
 
 const $ = (id) => document.getElementById(id);
 const engine = createEngine({ content: await loadPartsContent() });
@@ -65,7 +78,23 @@ try {
   window.modelReady = `error: ${error}`;
 }
 let run = null;
-const show = ({ report, face, tier }) => {
+// 촬영 안내: 중간전시 촬영(talk/capture-room.js CUES, TROUBLE_CUES)과 같은 말. 화면은 거울처럼 뒤집혀 있어서
+// left는 화면 왼쪽이다. 안 되는 이유는 1초 동안 가장 많던 것을 보여 주고 너무 자주 바꾸지 않는다(troubleVoice).
+const ASK = { front: "정면을 보세요", left: "← 화면 왼쪽으로 고개를 살짝", right: "화면 오른쪽으로 고개를 살짝 →" };
+const TROUBLE = {
+  none: "얼굴이 안 보여요. 정면을 보여 주세요", dark: "너무 어두워요. 밝은 쪽을 보세요", far: "조금 더 가까이", near: "조금만 뒤로",
+  "off-center": "얼굴을 화면 가운데로", yaw: "너무 많이 돌렸어요. 조금만 돌아오세요", "pitch-up": "턱을 살짝 당기세요",
+  "pitch-down": "고개를 살짝 드세요", roll: "고개를 바로 세우세요", smile: "지금은 무표정으로", "mouth-open": "입을 다물어 주세요",
+  frown: "미간에 힘을 빼세요", blink: "눈을 편하게 뜨세요",
+};
+let voice = troubleVoice();
+const cue = (text, ask) => { $("cue").textContent = text; $("cue").className = ask ? "ask" : ""; };
+const show = ({ report, face, tier, t }) => {
+  const trouble = voice(t, report.ok ? null : report.reason);
+  if (report.done) cue("다 됐어요", true);
+  else if (trouble) cue(TROUBLE[trouble] ?? trouble, false);
+  else cue(ASK[report.nextZone] ?? "그대로 잠깐만요", true);
+  document.querySelector("#bar i").style.width = `${Math.round(report.progress * 100)}%`;
   $("reason").textContent = report.ok ? "좋음" : report.reason;
   $("zone").textContent = report.nextZone ?? "다 모임";
   $("progress").textContent = report.progress.toFixed(2);
@@ -74,10 +103,12 @@ const show = ({ report, face, tier }) => {
 };
 $("start").onclick = async () => {
   $("outcome").textContent = "-"; $("out").textContent = "";
+  voice = troubleVoice();
   run = runCamera({ engine, video: $("video"), onFrame: show });
   try {
     const { outcome, measurement } = await run.finished;
     $("outcome").textContent = outcome;
+    cue(outcome === "stopped" ? "" : "다 됐어요", true);
     if (measurement) {
       const reading = engine.read(measurement);
       const answer = engine.answer(reading, "character");
@@ -88,7 +119,7 @@ $("start").onclick = async () => {
   }
 };
 let repeating = false;
-$("stop").onclick = () => { repeating = false; run?.stop(); };
+$("stop").onclick = () => { repeating = false; run?.stop(); cue("", false); };
 
 // 연속 촬영: 풀이 문장 고르기(random)를 매번 같은 씨앗으로 두어, 달라지는 것은 측정값 때문인 것만 남긴다.
 const seeded = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -99,13 +130,15 @@ $("repeat").onclick = async () => {
   const runs = [];
   repeating = true; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = "";
   for (let i = 0; i < times && repeating; i += 1) {
-    for (let s = i ? PAUSE_S : 0; s > 0 && repeating; s -= 1) { $("between").textContent = `다음 촬영까지 ${s}초. 정면을 보세요`; await new Promise((r) => setTimeout(r, 1000)); }
+    for (let s = i ? PAUSE_S : 0; s > 0 && repeating; s -= 1) { $("between").textContent = `다음 촬영까지 ${s}초. 정면을 보세요`; cue(`${i + 1}번째 촬영까지 ${s}초`, false); await new Promise((r) => setTimeout(r, 1000)); }
     $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
     const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
+    voice = troubleVoice();
     run = runCamera({ engine: one, video: $("video"), onFrame: show });
     let finished;
     try { finished = await run.finished; } catch (error) { $("between").textContent = `오류: ${error.name} ${error.message}`; break; }
     $("outcome").textContent = finished.outcome;
+    cue(finished.measurement ? `${i + 1}번째 다 됐어요` : "", true);
     if (!finished.measurement) break; // 멈춤
     const reading = one.read(finished.measurement);
     runs.push(runOf(finished, reading, one.answer(reading, "character")));
