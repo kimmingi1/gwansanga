@@ -9,24 +9,28 @@
 | 것 | 상태 |
 |---|---|
 | 두 화면 뼈대(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 카메라, 마이크, 실제 풀이는 아직 연결 안 됨 |
-| 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, **병합 전**). 이 저장소 경로로 고쳤고 시험이 돈다 |
-| 공통 인터페이스(`src/engine/api.js`) | 만듦(브랜치 `claude/engine-contract`). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
+| 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, `main`에 병합됨). 이 저장소 경로로 고쳤고 시험이 돈다 |
+| 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
 | 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
 | 3D 스캐너 | 장비 미정. 엔진에 들어올 자리(`addValues`, `source: "scanner"`)만 있음 |
 
 ## 2. 브랜치와 PR
 
-| 브랜치 | 위에 쌓임 | 내용 | PR | 병합 조건 |
-|---|---|---|---|---|
-| `main` | | 두 화면 뼈대, 문서 | | 사람만 병합 |
-| `import-old-assets` | `main` | 옛 저장소 자산 49개 + 경로 수정 | #1 | 동의와 라이선스 정리 끝남(아래 3절). 사람이 병합 |
-| `claude/engine-contract` | `import-old-assets` | 공통 인터페이스, 규격, 협업 규칙, 이 문서 | #2 | #1 병합 뒤, Codex 확인 뒤 |
-| `codex/*` | `claude/engine-contract` 권장 | 캐릭터, 립싱크, 음성, 화면 | | Codex가 열고 사람이 병합 |
+지금은 열린 PR이 없고, 새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
 
-`claude/engine-contract`는 #1 위에 쌓여 있다. 엔진 파일이 #1에만 있기 때문이다. #1이 병합되면 이 브랜치의 PR은 `main` 기준으로 그대로 들어간다. Codex는 엔진을 써야 하므로 `claude/engine-contract`에서 브랜치를 따서 시작하고, 그 브랜치가 `main`에 들어가면 `main`을 merge해 따라간다.
+병합된 것 (2026-12-06):
 
-## 3. PR #1 최종 검토 (2026-12-06, Claude)
+| PR | 브랜치 | 내용 |
+|---|---|---|
+| #1 | `import-old-assets` | 옛 저장소 자산 49개 + 경로 수정, `NOTICE.md`, `LICENSES/` |
+| #2 | `claude/engine-contract` | 공통 인터페이스, 규격, 협업 규칙(AGENTS.md 5절 소통 포함), 이 문서 |
+| #3 | `codex/contract-browser-integration` | 브라우저 시험 서버를 저장소 맨 위 기준으로, 샘플 엔진 답이 분석 창에 계약대로 가는지 시험 |
+| #4 | `claude/engine-contract` → `main` | #2, #3을 `main`으로 옮김(아래) |
+
+**겹쳐 쌓은 PR 병합 주의.** #2는 #1 위에, #3은 #2 위에 쌓여 있었다. #1을 병합해도 GitHub가 #2의 기준을 `main`으로 바꾸지 않아서(기준 브랜치를 지우지 않으면 바뀌지 않는다) #2, #3이 중간 브랜치에 병합됐고, #4로 다시 `main`에 옮겼다. 앞으로 PR을 겹쳐 쌓으면, 앞 PR을 병합한 뒤 다음 PR의 기준을 `main`으로 바꾸고(제목 옆 Edit) 병합한다.
+
+## 3. PR #1 최종 검토 (2026-12-06, Claude, 병합됨)
 
 **코드와 시험: 문제없음.**
 
@@ -109,7 +113,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 
 ## 6. Codex가 시작하는 법
 
-1. `claude/engine-contract`에서 `codex/<주제>` 브랜치를 딴다.
+1. `main`에서 `codex/<주제>` 브랜치를 딴다.
 2. 엔진은 이렇게 쓴다(자세한 모양은 CONTRACT.md):
    ```js
    import { createEngine, loadPartsContent } from "../../src/engine/api.js";
@@ -126,7 +130,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 
 - [x] 팀원(Taegyu831) 동의 받기, 기록 → `NOTICE.md`(2026-12-06)
 - [x] MediaPipe 모델 라이선스 확인, `NOTICE` 작성
-- [ ] PR #1 → #2 → #3 순서로 병합
+- [x] PR #1 → #2 → #3 병합(#4로 `main`에 옮김)
 - [ ] `parts.json` 원문 모음(출처) 팀원에게 받기
 - [ ] 이 저장소의 코드 라이선스 정하기(DECISIONS 10)
 - [ ] DECISIONS 1(캐릭터), 2(움직임 방식), 4(음성 엔진), 6(모니터), 7(개인정보) 정하기
@@ -150,6 +154,8 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
 - [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus`, `sync` 메시지로 그리기, 다 그리면 `rendered` 보내기, `sample.js` 지우기
 - [ ] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, `answer.end`의 `outcome`과 상관없이 `answerDone`
-- [ ] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가. 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경도 같이
+- [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
+- [ ] `sync.e2e.mjs`를 Playwright가 있는 곳에서 한 번 돌려 보기(아직 아무도 못 돌림)
+- [ ] 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경(`contract:` PR)
 - [ ] 촬영 안내 대사: `FrameReport.reason`과 `nextZone`을 관상가의 말과 몸짓으로
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
