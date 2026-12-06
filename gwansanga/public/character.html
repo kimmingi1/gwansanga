@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관상가 · 캐릭터 화면</title>
+<link rel="stylesheet" href="css/booth.css">
+<style>
+  body { display: grid; place-items: center; }
+  .stage {
+    height: 100vh; aspect-ratio: 9 / 16; max-width: 100vw; padding: 24px; gap: 16px;
+    display: grid; grid-template-rows: auto 1fr auto; background: var(--panel);
+    border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+  }
+  .portrait {
+    border: 1px dashed var(--line); display: grid; place-items: center; text-align: center;
+    color: var(--soft); padding: 16px;
+  }
+  .speech { min-height: 6.5em; font-size: 28px; line-height: 1.5; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+</style>
+</head>
+<body>
+<main class="stage">
+  <header>
+    <span class="badge" data-testid="state">대기</span>
+    <span class="note" data-testid="link">두 번째 화면과 연결 확인 중…</span>
+  </header>
+  <div class="portrait">
+    <div>
+      <p>여기에 실사 관상가 영상이 들어간다<br>(세로 모니터, 9:16)</p>
+      <p class="note">상태에 따라 대기 · 말하기 · 듣기 영상이 바뀐다</p>
+    </div>
+  </div>
+  <p class="speech" data-testid="speech"></p>
+</main>
+<script type="module">
+  import { createBus } from "./js/bus.js";
+  import { createHost } from "./js/host.js";
+  import { LINES, STATE_LABEL } from "./js/lines.js";
+  import { isDev, mountDev } from "./js/dev.js";
+
+  const params = new URLSearchParams(location.search);
+  const bus = createBus();
+  const host = createHost(bus, { auto: params.get("auto") === "1" });
+  const $ = (s) => document.querySelector(s);
+
+  let peers = 0;
+  function render(snap) {
+    $("[data-testid=state]").textContent = STATE_LABEL[snap.state];
+    $("[data-testid=speech]").textContent = LINES[snap.state];
+    updateDev?.(snap.state);
+  }
+  let updateDev = null;
+  if (isDev()) updateDev = mountDev(document.body, (event, data) => host.apply(event, data));
+
+  // 다른 창(분석 화면)이 보낸 말을 받는다.
+  bus.on((msg) => {
+    if (msg.type === "event") host.apply(msg.event, msg.data);
+    if (msg.type === "hello") {
+      peers += 1;
+      $("[data-testid=link]").textContent = "분석 화면 연결됨";
+      host.broadcast();
+    }
+  });
+
+  host.onChange(render);
+  render(host.snapshot);
+  setTimeout(() => {
+    if (!peers) $("[data-testid=link]").textContent = "분석 화면이 아직 열리지 않음";
+  }, 1500);
+</script>
+</body>
+</html>

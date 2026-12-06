@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관상가 · 분석 화면</title>
+<link rel="stylesheet" href="css/booth.css">
+<style>
+  body { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  nav { padding: 24px 16px; border-right: 1px solid var(--line); background: var(--panel); }
+  nav ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  nav li { padding: 6px 10px; border-radius: 8px; color: var(--soft); font-size: 17px; }
+  nav li[aria-current="true"] { color: var(--bg); background: var(--gold); }
+  main { padding: 28px 36px 80px; }
+  h1 { margin: 0 0 4px; font-size: 32px; }
+  table { border-collapse: collapse; width: 100%; font-size: 22px; margin-top: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--soft); font-weight: 400; font-size: 16px; }
+  .sentence { font-size: 30px; line-height: 1.6; margin-top: 22px; }
+  .big { font-size: 28px; color: var(--soft); margin-top: 40px; }
+  @media (max-width: 700px) { body { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<nav>
+  <p class="note">관상 풀이 화면</p>
+  <ol id="steps"></ol>
+</nav>
+<main>
+  <p class="note" data-testid="link">캐릭터 화면과 연결 확인 중…</p>
+  <section id="view-idle"><p class="big">관상가가 손님을 기다리고 있다</p></section>
+  <section id="view-wait" hidden><p class="big" data-testid="wait"></p></section>
+  <section id="view-face" hidden>
+    <h1>얼굴 분석</h1>
+    <p class="note">샘플 자료입니다. 실제 측정이 아닙니다.</p>
+    <table data-testid="face-table"><thead><tr><th>부위</th><th>잰 값</th><th>보통</th><th>풀이에서 보는 방향</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section id="view-answer" hidden>
+    <h1 data-testid="question"></h1>
+    <p class="note">샘플 자료입니다. 근거를 먼저 대고 풀이를 잇는 말투를 보여 줍니다.</p>
+    <table data-testid="evidence-table"><thead><tr><th>근거 부위</th><th>잰 값</th><th>보통</th><th>방향</th></tr></thead><tbody></tbody></table>
+    <p class="sentence" data-testid="sentence"></p>
+  </section>
+</main>
+<script type="module">
+  import { createBus } from "./js/bus.js";
+  import { STATES } from "./js/flow.js";
+  import { STATE_LABEL } from "./js/lines.js";
+  import { TOPICS } from "./js/config.js";
+  import { SAMPLE_FACE, evidenceFor } from "./js/sample.js";
+  import { isDev, mountDev } from "./js/dev.js";
+
+  const $ = (s) => document.querySelector(s);
+  const bus = createBus();
+  let connected = false;
+  let updateDev = null;
+
+  $("#steps").innerHTML = STATES.map((s) => `<li data-state="${s}">${STATE_LABEL[s]}</li>`).join("");
+
+  function rows(tbody, list) {
+    tbody.replaceChildren(
+      ...list.map((r) => {
+        const tr = document.createElement("tr");
+        for (const v of [r.part, r.measured, r.typical, r.note]) {
+          const td = document.createElement("td");
+          td.textContent = v;
+          tr.append(td);
+        }
+        return tr;
+      })
+    );
+  }
+
+  function render(snap) {
+    for (const li of document.querySelectorAll("#steps li")) li.setAttribute("aria-current", String(li.dataset.state === snap.state));
+    const show = (id) => {
+      for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== id;
+    };
+    if (snap.state === "idle") show("view-idle");
+    else if (snap.state === "greeting" || snap.state === "measuring") {
+      $("[data-testid=wait]").textContent = snap.state === "greeting" ? "관상가가 말을 걸고 있다" : "얼굴을 살피는 중";
+      show("view-wait");
+    } else if (snap.state === "analyzing" || snap.state === "qa" || snap.state === "closing") {
+      rows($("[data-testid=face-table] tbody"), SAMPLE_FACE);
+      show("view-face");
+    } else if (snap.state === "answering") {
+      const topic = TOPICS.find((t) => t.id === snap.topic);
+      const ev = evidenceFor(snap.topic);
+      $("[data-testid=question]").textContent = topic ? `질문: ${topic.label}` : "질문";
+      rows($("[data-testid=evidence-table] tbody"), ev?.rows ?? []);
+      $("[data-testid=sentence]").textContent = ev?.sentence ?? "";
+      show("view-answer");
+    }
+    updateDev?.(snap.state);
+  }
+
+  bus.on((msg) => {
+    if (msg.type !== "state") return;
+    connected = true;
+    $("[data-testid=link]").textContent = "캐릭터 화면과 연결됨";
+    render(msg.snapshot);
+  });
+
+  if (isDev()) updateDev = mountDev(document.body, (event, data) => bus.send({ type: "event", event, data }));
+  bus.send({ type: "hello" });
+  setTimeout(() => {
+    if (!connected) $("[data-testid=link]").textContent = "캐릭터 화면이 열려 있지 않습니다. character.html을 먼저 여세요.";
+  }, 1500);
+  render({ state: "idle", topic: null });
+</script>
+</body>
+</html>
