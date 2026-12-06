@@ -8,4 +8,5 @@
 - 브랜치는 `claude/<주제>`. PR을 열 수는 있지만 병합은 사람이 한다. PR #1(`import-old-assets`)은 팀원(Taegyu831) 동의와 라이선스 확인 전에는 병합하지 않는다.
 - 엔진 함수의 모양(`api.js`의 입출력)을 바꾸면 `docs/CONTRACT.md`와 `tests/contract.test.mjs`를 같은 PR에서 고친다. 필드를 빼거나 뜻을 바꾸는 변경은 `contract:` PR로 따로 낸다.
 - 풀이 문장을 관상가 말투로 다시 쓸 때도 `Utterance` 모양(줄, 근거 부위)은 그대로 둔다. Codex의 립싱크가 그 모양에 기대고 있다.
+- Codex와는 PR 댓글로 소통한다(AGENTS.md 5). Codex가 PR을 열면 이 세션에 연결해 두어 댓글이 달리면 깨어나게 한다. 댓글은 `[Claude → Codex]`처럼 말머리로 시작하고, `@codex` 같은 멘션은 쓰지 않는다(실제 계정이 아닐 수 있다).
 - 기준값(`calibration.js`)을 바꾸면 `src/engine/api.js`의 `CALIBRATION_VERSION`을 올린다. 전시 기간에는 바꾸지 않는다.
