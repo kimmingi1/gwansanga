@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>카메라 실행기 시험</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 20px; max-width: 900px; }
+  video { width: 480px; transform: scaleX(-1); background: #222; border-radius: 6px; }
+  .row { display: flex; gap: 20px; align-items: flex-start; }
+  pre { background: #f4f4f4; padding: 10px; border-radius: 6px; max-height: 420px; overflow: auto; font-size: 12px; }
+  button { font-size: 15px; padding: 6px 14px; margin-right: 6px; }
+  #state b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>카메라 실행기 시험</h1>
+<p>저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 카메라 영상은 저장하지 않는다. 페이지를 열면 모델만 읽고, 카메라는 "촬영 시작"을 눌러야 켠다.</p>
+<p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
+<div class="row">
+  <video id="video" muted playsinline></video>
+  <div id="state">
+    <div>모델: <b id="model">읽는 중</b></div>
+    <div>이유: <b id="reason">-</b></div>
+    <div>다음 방향: <b id="zone">-</b></div>
+    <div>진행: <b id="progress">0</b></div>
+    <div>단계(tier): <b id="tier">0</b></div>
+    <div>얼굴: <b id="face">-</b></div>
+    <div>끝: <b id="outcome">-</b></div>
+  </div>
+</div>
+<pre id="out"></pre>
+<script type="module">
+import { createEngine, loadPartsContent } from "../src/engine/api.js";
+import { prepareCamera, runCamera, cameraDelegate } from "../src/engine/camera-runner.js";
+import { validateMeasurement } from "../src/contract/schema.js";
+
+const $ = (id) => document.getElementById(id);
+const engine = createEngine({ content: await loadPartsContent() });
+const began = performance.now();
+try {
+  await prepareCamera();
+  $("model").textContent = `${cameraDelegate()} (${Math.round(performance.now() - began)}ms)`;
+  window.modelReady = cameraDelegate();
+} catch (error) {
+  $("model").textContent = `실패: ${error}`;
+  window.modelReady = `error: ${error}`;
+}
+let run = null;
+$("start").onclick = async () => {
+  $("outcome").textContent = "-"; $("out").textContent = "";
+  run = runCamera({
+    engine, video: $("video"),
+    onFrame: ({ report, face, tier }) => {
+      $("reason").textContent = report.ok ? "좋음" : report.reason;
+      $("zone").textContent = report.nextZone ?? "다 모임";
+      $("progress").textContent = report.progress.toFixed(2);
+      $("tier").textContent = tier;
+      $("face").textContent = face ? `x ${face.x.toFixed(2)} y ${face.y.toFixed(2)} 높이 ${face.fill.toFixed(2)}` : "없음";
+    },
+  });
+  try {
+    const { outcome, measurement } = await run.finished;
+    $("outcome").textContent = outcome;
+    if (measurement) {
+      const reading = engine.read(measurement);
+      const answer = engine.answer(reading, "character");
+      $("out").textContent = JSON.stringify({ problems: validateMeasurement(measurement), quality: measurement.quality, frames: measurement.frames, tier: measurement.context.captureTier, headline: reading.headline, answer: answer.lines.map((l) => l.text) }, null, 2);
+    }
+  } catch (error) {
+    $("outcome").textContent = `오류: ${error.name} ${error.message}`;
+  }
+};
+$("stop").onclick = () => run?.stop();
+</script>
+</body>
+</html>

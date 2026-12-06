@@ -56,6 +56,21 @@ test("얼굴이 없거나 잘못된 입력은 받지 않고 이유를 알려 준
   assert.equal(m.frames, 0);
 });
 
+test("얼굴이 없고 화면이 어두우면 dark라고 알린다", () => {
+  const m = createEngine({ content }).startMeasurement();
+  assert.equal(m.addFrame({ landmarks: null, width: W, height: H, light: 20 }).reason, "dark");
+  assert.equal(m.addFrame({ landmarks: null, width: W, height: H, light: 200 }).reason, "none");
+});
+
+test("relax를 켜면 잘 안 모일 때 조건을 늦추고 그 단계를 측정 결과에 남긴다", () => {
+  const m = createEngine({ content }).startMeasurement({ relax: true });
+  assert.equal(m.tier, 0);
+  for (let i = 0; i < 200; i += 1) m.addFrame({ landmarks: landmarksAt(40), width: W, height: H, t: i * 250 }); // 50초 동안 고개를 너무 돌림
+  assert.equal(m.tier, 2);
+  assert.equal(m.finish().context.captureTier, 2);
+  assert.equal(createEngine({ content }).startMeasurement().finish().context.captureTier, 0);
+});
+
 test("고개를 너무 돌린 프레임은 이유와 함께 거절한다", () => {
   const r = createEngine({ content }).startMeasurement().addFrame({ landmarks: landmarksAt(40), width: W, height: H });
   assert.equal(r.ok, false);

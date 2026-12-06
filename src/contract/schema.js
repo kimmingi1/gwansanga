@@ -35,7 +35,7 @@ export const RELIABILITY = ["high", "medium", "low"];
 export const QUALITY = ["good", "fair", "poor"];
 
 /** 촬영 중 프레임을 받지 않은 이유. 캐릭터가 말로 안내할 때 쓴다(대사는 캐릭터 쪽 몫). */
-export const FRAME_REASONS = ["none", "far", "near", "off-center", "yaw", "pitch-up", "pitch-down", "roll", "blink", "smile", "mouth-open", "frown", "bad-input"];
+export const FRAME_REASONS = ["none", "dark", "far", "near", "off-center", "yaw", "pitch-up", "pitch-down", "roll", "blink", "smile", "mouth-open", "frown", "bad-input"];
 /** 촬영 중 다음에 보여 달라는 방향. null이면 다 모였다. */
 export const ZONES = ["front", "left", "right"];
 

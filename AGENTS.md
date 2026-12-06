@@ -18,7 +18,7 @@
 
 자세한 목록은 `docs/HANDOFF.md` "파일 소유". 요약:
 
-- **Claude 소유**: `src/engine/**`(vendor 제외), `src/scanner/**`(만들 때), `tests/legacy/**`, `tools/**`, `docs/MIGRATION.md`, `docs/KNOWN_ISSUES.md`
+- **Claude 소유**: `src/engine/**`(vendor 제외), `src/scanner/**`(만들 때), `tests/legacy/**`, `tests/camera-runner.test.*`, `tools/**`, `docs/MIGRATION.md`, `docs/KNOWN_ISSUES.md`
 - **Codex 소유**: `public/character.html`, `public/analysis.html`, `public/css/**`, `public/js/host.js`, `public/js/lines.js`, `public/js/sample.js`, `public/js/dev.js`, `public/assets/**`, `src/character/**`(만들 때)
 - **공유**(둘 다 확인하는 PR로만 바꾼다): `src/contract/**`, `docs/CONTRACT.md`, `public/js/bus.js`, `public/js/flow.js`, `public/js/config.js`, `tests/contract.test.mjs`, `tests/flow.test.mjs`, `tests/sync.e2e.mjs`, `AGENTS.md`, `CLAUDE.md`, `docs/HANDOFF.md`, `docs/DECISIONS.md`, `README.md`
 - **고치지 않음**: `src/engine/vendor/**`(MediaPipe, 약 18MB. 바꿀 때마다 저장소가 커진다), `public/fonts/**`(라이선스 파일 포함 원본), `src/engine/IMPORTED_FROM.txt`, `docs/legacy/**`(옛 기록)
@@ -40,7 +40,7 @@
 - `node tests/flow.test.mjs`
 - `node --test tests/contract.test.mjs`
 - 화면을 고쳤으면 `node tests/sync.e2e.mjs`(playwright, chromium 필요)
-- 엔진을 고쳤으면 `node --test tests/legacy/talk.test.mjs`, `node tests/legacy/camera.test.mjs`, 브라우저로 `tests/legacy/engine.test.html`, `pose.test.html`(저장소 맨 위 폴더를 정적 서버로 띄워서)
+- 엔진을 고쳤으면 `node --test tests/camera-runner.test.mjs`, `node --test tests/legacy/talk.test.mjs`, `node tests/legacy/camera.test.mjs`, 브라우저로 `tests/legacy/engine.test.html`, `pose.test.html`(저장소 맨 위 폴더를 정적 서버로 띄워서)
 - `tests/legacy/engine.test.html`의 실패 2개는 알려진 것이다(`docs/MIGRATION.md`). 그 밖의 실패가 늘면 안 된다.
 - PR 설명에 돌린 시험과 결과를 적는다. 못 돌린 시험은 못 돌렸다고 적는다.
 

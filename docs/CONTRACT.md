@@ -10,6 +10,8 @@
 
 시험: `node --test tests/contract.test.mjs` (카메라 없이 측정부터 답까지 한 바퀴).
 
+카메라를 열고 MediaPipe를 돌리는 일은 `src/engine/camera-runner.js`(카메라 실행기, 2절 끝)가 한다. 화면 쪽은 카메라 촬영에 이것을 쓴다.
+
 ## 1. 흐름 한눈에
 
 ```
@@ -25,7 +27,7 @@
                                                                                   분석 화면: 근거 부위 강조
 ```
 
-- 엔진은 DOM, 카메라, 마이크, 스피커를 쓰지 않는다. 카메라를 열고 MediaPipe를 돌리는 것은 부르는 쪽이 한다. 엔진은 결과 숫자와 문장만 돌려준다.
+- 엔진(`api.js`)은 DOM, 카메라, 마이크, 스피커를 쓰지 않는다. 엔진은 결과 숫자와 문장만 돌려준다. 카메라를 열고 MediaPipe를 돌리는 것은 브라우저 전용 카메라 실행기(`camera-runner.js`)가 하고, 그 결과를 `addFrame`으로 엔진에 넣는다.
 - 캐릭터가 하는 **풀이 문장은 엔진이 만든다**. 캐릭터 쪽은 그 문장을 소리와 입 모양과 몸짓으로 옮긴다(DECISIONS 5의 제안 (나): 근거 있는 미리 쓴 문장). 인사, 촬영 안내, 맞장구 같은 **상황 대사는 캐릭터 쪽**이 쓴다.
 - 주제(질문)를 고르는 일(음성 인식 → 다섯 주제 중 하나)은 캐릭터 쪽이 한다. 엔진은 주제 id만 받는다.
 
@@ -39,15 +41,37 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 | 함수 | 받는 것 | 돌려주는 것 |
 |---|---|---|
 | `createEngine(opts)` | `content`(parts.json, 필수), `random`, `now`, `address`(부르는 말, 기본 "손님"). 기준값은 바꿔 끼울 수 없다(`calibration.js` 고정, 판은 `CALIBRATION_VERSION`) | 엔진 |
-| `engine.startMeasurement({ source })` | `source`: `"camera"`, `"scanner"`, `"sample"` | 측정 세션 |
+| `engine.startMeasurement({ source, options, relax })` | `source`: `"camera"`, `"scanner"`, `"sample"`. `options`: 촬영 조건(`capture.js` CAPTURE 위에 덮음). `relax`: 참이면 잘 안 모일 때 조건을 스스로 늦춘다(카메라 실행기가 켠다) | 측정 세션 |
 | `session.addFrame(frame)` | FaceFrame (아래) | FrameReport |
 | `session.addValues({ values, pose, weight, t })` | 이미 계산한 비율 값(스캐너, 샘플) | FrameReport |
-| `session.done`, `.progress`, `.nextZone`, `.frames` | | 다 모였는지, 0..1, 다음 방향, 받은 프레임 수 |
+| `session.done`, `.progress`, `.nextZone`, `.frames`, `.tier` | | 다 모였는지, 0..1, 다음 방향, 받은 프레임 수, 조건을 늦춘 단계(0, 1, 2) |
 | `session.finish()` | | Measurement |
 | `engine.read(measurement, { age })` | `age`: 20, 30, 40, 50 또는 null | Reading |
 | `engine.answer(reading, topic)` | 주제 id | Utterance |
 
 `done`이 참이 되면 부르는 쪽이 `finish()`한다. 시간 제한(`public/js/config.js`의 `measureHardLimitMs`)이 지나면 다 안 모였어도 `finish()`할 수 있다. 그때는 `quality`가 낮게 나온다.
+
+### 카메라 실행기 (`src/engine/camera-runner.js`, 브라우저 전용)
+
+```js
+import { prepareCamera, runCamera } from "../../src/engine/camera-runner.js";
+await prepareCamera();                          // 첫 손님 전에 모델을 읽어 둔다(GPU, 안 되면 CPU)
+const run = runCamera({ engine, video, onFrame: ({ report, face, tier }) => { /* 촬영 안내 */ } });
+const { outcome, measurement } = await run.finished;
+```
+
+| 것 | 뜻 |
+|---|---|
+| `prepareCamera()` | MediaPipe 모델을 한 번 읽는다. 여러 번 불러도 한 번만. `cameraDelegate()`는 `"GPU"`, `"CPU"` 또는 `null` |
+| `runCamera({ engine, video, onFrame, camera, timeLimitMs })` | 카메라를 열어 `video`에 보여 주고 프레임마다 측정한다. 한 번에 하나만 돈다(새로 부르면 앞의 것은 멈춘다). `video`를 거울처럼 뒤집는 것은 화면 CSS 몫 |
+| `onFrame({ report, face, tier, t })` | `report`는 FrameReport. `face`는 `{x, y, fill}`(코끝 위치 0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음, 얼굴 높이 비율) 또는 `null`. 촬영 안내 대사와 화살표는 이것으로 고른다 |
+| `run.finished` | `{ outcome, measurement }`. `outcome`: `done`(다 모임), `time`(얼굴을 처음 본 뒤 40초, 또는 마지막 단계까지 늦춤. 쓸 만한 프레임 15장 이상일 때), `cut`(`run.cut()`), `stopped`(`run.stop()`, 이때만 `measurement`가 `null`). 카메라를 못 열면(권한 거부 등) 오류로 끝난다 |
+| `run.cut()` | 모은 데까지로 끝낸다. 화면 쪽 시간 제한(`measureHardLimitMs`)에 쓴다 |
+| `run.stop()` | 결과 없이 멈추고 카메라를 끈다. 손님이 떠났을 때 |
+
+- 측정 방법과 조건은 중간전시 촬영(`talk/capture-room.js`)과 같다: 같은 MediaPipe 설정, 넓은 화면에서는 가운데 정사각형에서 얼굴 찾기, 같은 엄격한 조건(`STRICT`), 안 모이면 조건 늦추기, 40초 제한. 두 전시의 숫자를 같이 쓰기 위해서다.
+- 중간전시와 다른 점: 사진(얼굴 그림, 옆얼굴)을 만들지 않고, 웃는 얼굴 비교를 하지 않는다. 카메라 영상과 사진은 저장하지도 밖으로 보내지도 않는다(DECISIONS 7).
+- 시험: `node --test tests/camera-runner.test.mjs`(가짜 장면), 브라우저로 `tests/camera-runner.test.html`(진짜 카메라와 모델).
 
 ## 3. 데이터 규격
 
@@ -61,13 +85,14 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 | `width`, `height` | 수 | 영상 크기(화소) |
 | `t` | 수 | 시각(ms). 없으면 지금 |
 | `blend` | `{이름: 점수}` | `faceBlendshapes[0].categories`를 바꾼 것. 웃음, 눈 감음 판정에 쓴다. 없어도 된다 |
+| `light` | 수 | 화면 평균 밝기(0..255). 얼굴이 없을 때 어두워서인지 알리는 데 쓴다. 없어도 된다 |
 
 ### FrameReport (`addFrame`, `addValues`가 돌려주는 것)
 
 | 필드 | 뜻 |
 |---|---|
 | `ok` | 이 프레임을 썼는가 |
-| `reason` | 안 썼다면 왜: `none`(얼굴 없음), `far`, `near`, `off-center`, `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown`, `bad-input`. 캐릭터가 이걸 보고 "조금 가까이 오게나" 같은 말을 고른다 |
+| `reason` | 안 썼다면 왜: `none`(얼굴 없음), `dark`(얼굴 없음, 화면이 어두움: `light` < 60), `far`, `near`, `off-center`, `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown`, `bad-input`. 캐릭터가 이걸 보고 "조금 가까이 오게나" 같은 말을 고른다 |
 | `progress` | 0..1 |
 | `nextZone` | 다음에 보여 줄 방향 `front`, `left`, `right`, 다 모였으면 `null`. 캐릭터의 촬영 안내 대사에 쓴다 |
 | `done` | 다 모였는가 |
@@ -83,7 +108,7 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 | `frames` | 정수 | 쓴 프레임 수 |
 | `values` | `{비율키: 수 또는 null}` | 비율 값(`src/engine/calibration.js`의 키). 못 잰 값은 `null` |
 | `coverage`, `zones` | | 고개 각도 범위, 방향별 프레임 수 |
-| `context` | | 촬영 조건(평균 pitch, 얼굴 크기, 보정량). 기준값 재계산용 |
+| `context` | | 촬영 조건(평균 pitch, 얼굴 크기, 보정량, `captureTier` 조건을 늦춘 단계). 기준값 재계산용 |
 | `quality` | `{score, level, stability, reasons}` | **측정 신뢰도**. `score` 0..1, `level` `good`/`fair`/`poor`, `reasons` `few-frames`, `unstable`, `no-turn` |
 | `calibrationVersion` | 문자 | 어느 기준값으로 판정했는가. 전시 중에는 고정 |
 

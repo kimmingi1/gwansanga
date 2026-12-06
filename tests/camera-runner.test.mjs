@@ -1,0 +1,127 @@
+// 카메라 실행기(src/engine/camera-runner.js) 시험. 카메라와 MediaPipe 대신 가짜 장면(reader)을 넣어 node에서 돈다.
+// 진짜 카메라와 모델은 브라우저 시험 페이지(tests/camera-runner.test.html)에서 본다.
+//   node --test tests/camera-runner.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createEngine, loadPartsContent } from "../src/engine/api.js";
+import { runCamera, STRICT } from "../src/engine/camera-runner.js";
+import { canonicalPoints } from "../src/engine/pose.js";
+import { LANDMARK } from "../src/engine/features.js";
+import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
+
+const W = 1280, H = 720, PX = 18;
+const rad = (d) => (d * Math.PI) / 180;
+const yawR = (p, a) => ({ x: p.x * Math.cos(a) - p.z * Math.sin(a), y: p.y, z: p.x * Math.sin(a) + p.z * Math.cos(a) });
+/** 표준 얼굴을 고개 돌린 채로 화면 가운데 둔 MediaPipe식 랜드마크(contract.test.mjs와 같은 방법). */
+function landmarksAt(yaw) {
+  const pts = canonicalPoints(PX);
+  const list = Array.from({ length: 468 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  for (const [name, index] of Object.entries(LANDMARK)) {
+    const q = yawR(pts[name], rad(yaw));
+    list[index] = { x: (q.x + W / 2) / W, y: (q.y + H / 2) / H, z: q.z / W };
+  }
+  return list;
+}
+
+const content = await loadPartsContent();
+
+/** 가짜 카메라: 열린 트랙이 멈췄는지 본다. */
+function fakeCamera() {
+  const tracks = [{ stopped: false, stop() { this.stopped = true; } }];
+  return { tracks, open: async () => ({ getTracks: () => tracks }) };
+}
+const fakeVideo = () => ({ srcObject: null, played: 0, async play() { this.played += 1; } });
+/** 장면 목록을 차례로 내주는 reader. 목록이 끝나면 마지막 장면을 되풀이한다. */
+function scenes(list) {
+  let i = 0;
+  return { async read() { const s = list[Math.min(i, list.length - 1)]; i += 1; return s; } };
+}
+const face = (yaw) => ({ landmarks: landmarksAt(yaw), blend: {}, light: 140, width: W, height: H });
+const clock = (step) => { let t = 0; return () => (t += step); };
+const quick = { nextFrame: async () => {} };
+
+test("정면과 양옆을 보면 다 모여서 측정 결과를 낸다", async () => {
+  const cam = fakeCamera(); const video = fakeVideo(); const reports = [];
+  const sweep = [0, 0, 0, 14, 14, -14, -14];
+  const list = Array.from({ length: 600 }, (_, i) => face(sweep[i % sweep.length]));
+  const run = runCamera({ engine: createEngine({ content }), video, reader: scenes(list), openStream: cam.open, now: clock(33), onFrame: (f) => reports.push(f), ...quick });
+  const { outcome, measurement } = await run.finished;
+  assert.equal(outcome, "done");
+  assert.deepEqual(validateMeasurement(measurement), []);
+  assert.equal(measurement.source, "camera");
+  assert.equal(measurement.context.captureTier, 0);
+  assert.ok(reports.length > 0 && reports.every((r) => r.face && r.face.fill > 0));
+  assert.equal(reports.at(-1).report.done, true);
+  assert.equal(video.played, 1);
+  assert.ok(cam.tracks[0].stopped, "끝나면 카메라를 끈다");
+  assert.equal(video.srcObject, null);
+});
+
+test("얼굴이 없고 어두우면 dark, 밝으면 none이라고 알린다", async () => {
+  const seen = [];
+  const list = [
+    { landmarks: null, blend: {}, light: 20, width: W, height: H },
+    { landmarks: null, blend: {}, light: 200, width: W, height: H },
+  ];
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onFrame: (f) => { seen.push(f.report.reason); if (seen.length === 2) run.stop(); }, ...quick });
+  const { outcome, measurement } = await run.finished;
+  assert.deepEqual(seen, ["dark", "none"]);
+  assert.ok(FRAME_REASONS.includes("dark"));
+  assert.equal(outcome, "stopped");
+  assert.equal(measurement, null);
+});
+
+test("영상이 아직 안 나온 장면(null)은 건너뛴다", async () => {
+  const seen = [];
+  const list = [null, null, face(0)];
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onFrame: (f) => { seen.push(f); run.stop(); }, ...quick });
+  await run.finished;
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0].face);
+});
+
+test("쓸 만한 프레임이 드물면 조건을 늦추다가 시간이 되면 모은 것으로 끝낸다", async () => {
+  const tiers = [];
+  // 여덟 장 중 한 장만 정면이고 나머지는 고개를 너무 돌렸다
+  const list = Array.from({ length: 400 }, (_, i) => face(i % 8 === 0 ? 0 : 40));
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(250), onFrame: (f) => tiers.push(f.tier), ...quick });
+  const { outcome, measurement } = await run.finished;
+  assert.equal(outcome, "time");
+  assert.ok(measurement.frames >= 15);
+  assert.equal(measurement.context.captureTier, 2);
+  assert.ok(tiers.includes(1) || tiers.includes(2));
+});
+
+test("cut()하면 모은 데까지로 끝낸다", async () => {
+  let n = 0;
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 5) run.cut(); }, ...quick });
+  const { outcome, measurement } = await run.finished;
+  assert.equal(outcome, "cut");
+  assert.equal(measurement.frames, 5);
+  assert.equal(measurement.quality.level, "poor");
+});
+
+test("새로 촬영을 시작하면 앞의 촬영은 멈춘다", async () => {
+  const camA = fakeCamera();
+  const first = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([{ landmarks: null, blend: {}, light: 200, width: W, height: H }]), openStream: camA.open, now: clock(33), nextFrame: () => new Promise((r) => setTimeout(r, 1)) });
+  await new Promise((r) => setTimeout(r, 10));
+  const second = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: fakeCamera().open, now: clock(33), nextFrame: () => new Promise((r) => setTimeout(r, 1)) });
+  assert.deepEqual(await first.finished, { outcome: "stopped", measurement: null });
+  assert.ok(camA.tracks[0].stopped);
+  second.stop();
+  assert.equal((await second.finished).outcome, "stopped");
+});
+
+test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
+  await assert.rejects(run.finished, { name: "NotAllowedError" });
+});
+
+test("촬영 조건은 중간전시와 같은 STRICT이고, 실행 중 늦춰도 원본은 그대로다", async () => {
+  const before = structuredClone(STRICT);
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(250), ...quick });
+  await run.finished;
+  assert.deepEqual(STRICT, before);
+  assert.equal(STRICT.maxPitch, 8);
+});

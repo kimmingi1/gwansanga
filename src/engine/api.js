@@ -8,14 +8,14 @@
 //   const reading = engine.read(measurement, { age: 30 });
 //   const utterance = engine.answer(reading, "money");     // 캐릭터가 말할 줄들과 근거 부위
 //
-// 이 파일은 DOM, 카메라, 마이크를 쓰지 않는다. 카메라 열기와 MediaPipe 실행은 부르는 쪽 몫이다
-// (예: src/engine/camera.js, src/engine/talk/capture-room.js). 그래서 node에서도 시험할 수 있다.
+// 이 파일은 DOM, 카메라, 마이크를 쓰지 않는다. 그래서 node에서도 시험할 수 있다. 카메라 열기와 MediaPipe 실행은
+// 카메라 실행기(src/engine/camera-runner.js)가 하고, 프레임마다 여기 addFrame을 부른다.
 
 import { getPoints, computeFrontFeatures, vertical } from "./features.js";
 import { estimatePose, frontalizePoints } from "./pose.js";
 import { applyPoseResidual, POSE_RESIDUAL } from "./residual.js";
 import { CALIBRATION, RELIABILITY_WEIGHT, formatValue } from "./calibration.js";
-import { StableCapture } from "./capture.js";
+import { StableCapture, relaxer, tierOptions } from "./capture.js";
 import { readParts, PART_RULES } from "./parts.js";
 import { readingFor, answer as speak } from "./talk/spoken.js";
 import { SCHEMA, SOURCES, topicById, plainText } from "../contract/schema.js";
@@ -36,6 +36,8 @@ const QUALITY_LEVELS = { good: 0.75, fair: 0.45 };
 const BOUNDARY_BAND = 0.15;
 // ARTIFICIAL: 경계 근처 부위의 신뢰도를 이만큼 낮춘다.
 const BOUNDARY_PENALTY = 0.6;
+// ARTIFICIAL: 얼굴을 못 찾았을 때 화면 평균 밝기(0..255)가 이보다 낮으면 "dark"로 알린다(capture-room.js와 같은 값).
+const DARK = 60;
 
 const finite = Number.isFinite;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -52,9 +54,15 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
   let count = 0;
   let answers = 0;
 
-  function startMeasurement({ source = "camera", options = {} } = {}) {
+  /**
+   * relax: 촬영이 잘 안 모이면 조건을 스스로 늦춘다(capture.js RELAX, 중간전시 촬영과 같다). 카메라 실행기가 켠다.
+   * 늦춘 단계는 session.tier(0, 1, 2)와 Measurement.context.captureTier에 남는다.
+   */
+  function startMeasurement({ source = "camera", options = {}, relax = false } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`알 수 없는 측정 원천: ${source}`);
     const capture = new StableCapture(options);
+    const relaxTick = relax ? relaxer() : null;
+    let tier = 0;
     const startedAt = now();
     let lastT = null;
     let lastReason = null;
@@ -69,8 +77,8 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
        * 카메라 한 프레임. landmarks는 MediaPipe FaceLandmarker의 faceLandmarks[0](0..1 정규화, 468개 이상),
        * 얼굴이 없으면 null. blend는 faceBlendshapes를 {이름: 점수}로 바꾼 것(없어도 된다).
        */
-      addFrame({ landmarks, width, height, t = now(), blend = {} } = {}) {
-        if (landmarks === null || landmarks === undefined) return report(false, "none");
+      addFrame({ landmarks, width, height, t = now(), blend = {}, light } = {}) {
+        if (landmarks === null || landmarks === undefined) return report(false, finite(light) && light < DARK ? "dark" : "none");
         if (!Array.isArray(landmarks) || landmarks.length < 468 || !(width > 0) || !(height > 0)) return report(false, "bad-input");
         const raw = getPoints(landmarks, width, height);
         const pose = estimatePose(raw);
@@ -78,6 +86,10 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
         const values = applyPoseResidual(frontal, pose);
         const faceFill = vertical(raw.meshTop, raw.chin) / height;
         const centerOffset = Math.abs(raw.noseTip.x / width - 0.5);
+        if (relaxTick) {
+          const next = relaxTick(t, capture.added);
+          if (next > tier) { tier = next; Object.assign(capture.options, tierOptions(tier)); }
+        }
         const verdict = capture.assess({ pose, blend, faceFill, centerOffset });
         if (!verdict.ok) return report(false, verdict.reason ?? "none");
         const fix = Object.fromEntries(Object.keys(POSE_RESIDUAL).filter((k) => finite(frontal[k]) && finite(values[k])).map((k) => [k, frontal[k] - values[k]]));
@@ -100,6 +112,8 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
       get done() { return capture.isDone(calibration); },
       get lastReason() { return lastReason; },
       get frames() { return capture.frames.length; },
+      /** 조건을 늦춘 단계: 0(처음), 1(잘 안 모임), 2(마지막). relax를 켰을 때만 오른다. */
+      get tier() { return tier; },
       /** 지금까지 모은 것으로 측정 결과를 만든다. 다 모이기 전에 불러도 된다(품질이 낮게 나온다). */
       finish() {
         const snap = capture.snapshot(calibration);
@@ -123,7 +137,7 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
           values,
           coverage: snap.coverage,
           zones: snap.zones,
-          context: snap.context,
+          context: { ...snap.context, captureTier: tier },
           quality: { score, level: score >= QUALITY_LEVELS.good ? "good" : score >= QUALITY_LEVELS.fair ? "fair" : "poor", stability: snap.stability, reasons },
           calibrationVersion: CALIBRATION_VERSION,
         };
