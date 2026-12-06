@@ -104,6 +104,29 @@ test("답: 다섯 주제 모두 규격에 맞고, 표시가 없는 말과 근거
   assert.ok(withEvidence >= 1, "어느 답도 근거 부위를 대지 않음");
 });
 
+test("같은 주제를 두 번 물어도 답마다 id가 다르다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = engine.read(measureCanonical(engine).finish());
+  const a = engine.answer(reading, "money");
+  const b = engine.answer(reading, "money");
+  assert.ok(a.id && b.id && a.id !== b.id, `${a.id} ${b.id}`);
+  assert.ok(a.id.includes(reading.measurementId));
+});
+
+test("근거 부위는 문장에서 ⟦⟧로 표시된 부위 이름에서만 나온다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = engine.read(measureCanonical(engine).finish(), { age: 30 });
+  const nameOf = new Map(reading.parts.map((p) => [p.id, [p.name, p.name.replace(/^(?:살짝|꽤) /, "")]]));
+  for (const topic of TOPIC_IDS) {
+    for (const line of engine.answer(reading, topic).lines) {
+      const tokens = [...line.marked.matchAll(/⟦([^⟧]+)⟧/g)].map((m) => m[1].replace(/^(?:살짝|꽤) /, ""));
+      for (const id of line.evidence) assert.ok(nameOf.get(id).some((n) => tokens.includes(n)), `${topic}: ${id} 표시 없음 | ${line.marked}`);
+      const named = reading.parts.filter((p) => nameOf.get(p.id).some((n) => tokens.includes(n))).map((p) => p.id);
+      assert.deepEqual([...line.evidence].sort(), [...new Set(named)].sort(), `${topic}: ${line.marked}`);
+    }
+  }
+});
+
 test("다른 창에서 받은 풀이(복제본)로도 답을 만든다", () => {
   const engine = createEngine({ content, random: fixed });
   const copy = JSON.parse(JSON.stringify(engine.read(measureCanonical(engine).finish())));
@@ -139,20 +162,43 @@ test("이벤트: 새 메시지는 만든 그대로 통과하고, 틀린 것은 �
   const measurement = measureCanonical(engine).finish();
   const reading = engine.read(measurement);
   const utterance = engine.answer(reading, "money");
+  const answerId = utterance.id;
   const good = [
+    message("sync", { snapshot: { state: "answering", topic: "money" }, reading, answer: { utterance, index: 1 } }),
+    message("rendered", { what: "reading", measurementId: reading.measurementId }),
     message("measure.progress", { progress: 0.4, nextZone: "left", reason: null }),
     message("measure.result", { measurement }),
     message("reading", { reading }),
-    message("answer.start", { utterance }),
-    message("speech.line", { topic: "money", index: 0 }),
-    message("answer.end", { topic: "money" }),
+    message("answer.start", { answerId, utterance }),
+    message("speech.line", { answerId, topic: "money", index: 0 }),
+    message("answer.end", { answerId, topic: "money", outcome: "done" }),
     message("focus", { partIds: utterance.lines[0].evidence }),
   ];
   for (const msg of good) assert.deepEqual(validateMessage(msg), [], msg.type);
   assert.deepEqual(new Set(good.map((m) => m.type)), new Set(Object.keys(MESSAGES).filter((t) => !["hello", "state", "event"].includes(t))));
   assert.ok(good.every((m, i) => i === 0 || m.seq > good[i - 1].seq), "seq가 늘어나야 함");
   assert.deepEqual(validateMessage({ type: "what" }), ["type"]);
-  assert.deepEqual(validateMessage(message("speech.line", { topic: "self", index: 0 })), ["topic"]);
+  assert.deepEqual(validateMessage(message("speech.line", { answerId, topic: "self", index: 0 })), ["topic"]);
   assert.deepEqual(validateMessage(message("measure.progress", { progress: 2, nextZone: "up", reason: "x" })), ["progress", "nextZone", "reason"]);
   assert.throws(() => message("nope"));
+});
+
+test("이벤트: 답 메시지는 answerId가 있어야 하고, 끝난 사유를 구분한다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const utterance = engine.answer(engine.read(measureCanonical(engine).finish()), "love");
+  assert.deepEqual(validateMessage(message("speech.line", { topic: "love", index: 0 })), ["answerId"]);
+  assert.deepEqual(validateMessage(message("answer.start", { answerId: "다른 id", utterance })), ["answerId"]);
+  for (const outcome of ["done", "interrupted", "error"]) assert.deepEqual(validateMessage(message("answer.end", { answerId: utterance.id, topic: "love", outcome })), [], outcome);
+  assert.deepEqual(validateMessage(message("answer.end", { answerId: utterance.id, topic: "love", outcome: "finished" })), ["outcome"]);
+  assert.deepEqual(validateMessage(message("answer.end", { answerId: utterance.id, topic: "love" })), ["outcome"]);
+});
+
+test("이벤트: sync는 아무것도 없을 때(null)와 첫 줄 전(-1)도 받는다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = engine.read(measureCanonical(engine).finish());
+  const utterance = engine.answer(reading, "timing");
+  assert.deepEqual(validateMessage(message("sync", { snapshot: { state: "idle" }, reading: null, answer: null })), []);
+  assert.deepEqual(validateMessage(message("sync", { snapshot: { state: "answering" }, reading, answer: { utterance, index: -1 } })), []);
+  assert.deepEqual(validateMessage(message("sync", { snapshot: { state: "answering" }, reading, answer: { utterance, index: utterance.lines.length } })), ["answer.index"]);
+  assert.deepEqual(validateMessage(message("rendered", { what: "table", measurementId: "" })), ["what", "measurementId"]);
 });

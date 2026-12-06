@@ -42,10 +42,15 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const BARE = /^(?:살짝|꽤) /;
 const ADDRESS_TOKEN = "\u0001";
 
-export function createEngine({ content, calibration = CALIBRATION, random = Math.random, now = Date.now, address = "손님" } = {}) {
+// 기준값은 바꿔 끼우지 않는다. 풀이 문장(talk/spoken.js의 readingFor)이 늘 calibration.js의 값을 쓰므로,
+// 여기서만 다른 값을 쓰면 부위 이름과 문장이 어긋난다. 기준값을 바꿀 때는 calibration.js와 CALIBRATION_VERSION을 고친다.
+const calibration = CALIBRATION;
+
+export function createEngine({ content, random = Math.random, now = Date.now, address = "손님" } = {}) {
   if (!content?.cards) throw new Error("createEngine: parts.json 내용(content)이 필요합니다. loadPartsContent()로 읽으세요.");
   const inside = new WeakMap(); // 공개 Reading → 엔진 안쪽 풀이(답을 만들 때 다시 씀)
   let count = 0;
+  let answers = 0;
 
   function startMeasurement({ source = "camera", options = {} } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`알 수 없는 측정 원천: ${source}`);
@@ -187,16 +192,21 @@ export function createEngine({ content, calibration = CALIBRATION, random = Math
       inside.set(reading, engineReading);
     }
     const { lines, memo } = speak(engineReading, t.engine, ADDRESS_TOKEN, random);
-    const names = reading.parts.map((p) => [p.id, [p.name, p.name.replace(BARE, "")]]);
-    const evidenceOf = (text) => names.filter(([, ns]) => ns.some((n) => text.includes(n))).map(([id]) => id);
+    // 근거 부위: 문장 안의 강조 표시(⟦…⟧) 가운데 부위 이름과 꼭 같은 것만 센다. 엔진은 부위를 말할 때
+    // 늘 그 이름을 ⟦⟧로 감싼다(spoken.js의 seen, bareName). 글 전체에서 부분 문자열을 찾으면 성향 말 속에
+    // 부위 이름이 섞여도 근거로 잡히므로 쓰지 않는다. 부위를 말하지 않는 줄은 근거가 빈 배열이다.
+    const byName = new Map();
+    for (const p of reading.parts) for (const n of [p.name, p.name.replace(BARE, "")]) if (!byName.has(n)) byName.set(n, p.id);
+    const evidenceOf = (marked) => [...new Set([...marked.matchAll(/⟦([^⟧]+)⟧/g)].map((m) => byName.get(m[1].replace(BARE, "")) ?? byName.get(m[1])).filter(Boolean))];
     const out = lines.map((line) => {
       // 옛 말투는 "OO님은"으로 불렀다. 관상가 말투로 다시 쓰기 전까지 부르는 말을 address로 바꾼다.
       const marked = line.replaceAll(`${ADDRESS_TOKEN}님`, address).replaceAll(ADDRESS_TOKEN, address);
-      const text = plainText(marked);
-      return { text, marked, evidence: evidenceOf(text) };
+      return { text: plainText(marked), marked, evidence: evidenceOf(marked) };
     });
+    answers += 1;
     return {
       schema: SCHEMA.utterance,
+      id: `a-${reading.measurementId}-${answers}`,
       topic: t.id,
       label: t.label,
       measurementId: reading.measurementId,

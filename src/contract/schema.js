@@ -108,6 +108,7 @@ export function validateReading(r) {
 export function validateUtterance(u, reading = null) {
   const p = [];
   check(p, u?.schema === SCHEMA.utterance, "schema");
+  check(p, isStr(u?.id), "id");
   check(p, TOPIC_IDS.includes(u?.topic), "topic");
   check(p, Array.isArray(u?.lines) && u.lines.length > 0, "lines");
   const ids = reading ? new Set(reading.parts.map((x) => x.id)) : null;

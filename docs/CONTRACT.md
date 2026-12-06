@@ -38,7 +38,7 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 
 | 함수 | 받는 것 | 돌려주는 것 |
 |---|---|---|
-| `createEngine(opts)` | `content`(parts.json, 필수), `calibration`, `random`, `now`, `address`(부르는 말, 기본 "손님") | 엔진 |
+| `createEngine(opts)` | `content`(parts.json, 필수), `random`, `now`, `address`(부르는 말, 기본 "손님"). 기준값은 바꿔 끼울 수 없다(`calibration.js` 고정, 판은 `CALIBRATION_VERSION`) | 엔진 |
 | `engine.startMeasurement({ source })` | `source`: `"camera"`, `"scanner"`, `"sample"` | 측정 세션 |
 | `session.addFrame(frame)` | FaceFrame (아래) | FrameReport |
 | `session.addValues({ values, pose, weight, t })` | 이미 계산한 비율 값(스캐너, 샘플) | FrameReport |
@@ -124,17 +124,20 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 
 | 필드 | 뜻 |
 |---|---|
+| `id` | **답 id**(`answerId`). 같은 주제를 다시 물어도 답마다 다르다. 답 메시지(`answer.*`, `speech.line`)가 이것을 단다 |
 | `topic`, `label` | 주제 id와 이름 |
 | `measurementId` | 어느 측정의 답인가 |
 | `lines` | 줄 목록. 한 줄 = 한 숨. `{ text, marked, evidence }` |
 | `lines[].text` | **소리로 읽을 글**(표시 없음). TTS, 립싱크에 이것을 넣는다 |
-| `lines[].marked` | 강조 표시가 있는 글. `⟦강조⟧`, `⟪부위id|부위 이름⟫`. 화면에서 꾸밀 때 쓴다 |
-| `lines[].evidence` | 그 줄이 근거로 댄 부위 id. 캐릭터가 그 줄을 말하는 동안 분석 화면이 이 부위를 밝힌다 |
+| `lines[].marked` | 강조 표시가 있는 글. 지금 엔진은 `⟦강조할 말⟧`만 쓴다(부위 이름과 성향 말 모두). `⟪부위id|부위 이름⟫`은 나중을 위해 자리만 있다(`plainText()`가 둘 다 뗀다). 화면에서 꾸밀 때 쓴다 |
+| `lines[].evidence` | 그 줄이 근거로 댄 부위 id. 캐릭터가 그 줄을 말하는 동안 분석 화면이 이 부위를 밝힌다. **빈 배열이면 강조를 끈다**(인사말, 조언처럼 부위를 말하지 않는 줄) |
 | `speech` | 모든 줄의 `text`를 이은 것 |
 | `evidence` | 답 전체의 근거 부위 id |
 | `memo` | 짧은 요약 말(카드, 자막용) |
 
 주제 id: `character`(성격), `money`(재물), `love`(사랑), `timing`(시기), `bond`(인연). `public/js/config.js`의 TOPICS와 같다. 엔진 안쪽 이름(`self`, `work`, `time`)은 밖으로 내보내지 않는다.
+
+**근거 부위를 정하는 법.** 엔진은 부위를 말할 때 늘 그 이름을 `⟦⟧`로 감싼다(`talk/spoken.js`의 `seen`, `bareName`). `evidence`는 한 줄의 `⟦⟧` 토큰 가운데 `Reading.parts`의 이름(세기 말 "살짝", "꽤"를 뗀 것 포함)과 **꼭 같은 것**만 센다. 글 전체에서 부분 문자열을 찾지 않으므로, 성향 말 속에 부위 이름이 섞여도 근거로 잡히지 않는다. 2026-12-06에 샘플 얼굴 15개의 답 255줄로 비교했을 때, 앞의 부분 문자열 방식과 결과가 모두 같았다(140줄에 근거 있음). 더 확실하게 하려면 엔진이 `⟪부위id|이름⟫`을 직접 내보내면 되는데, 그러면 `memo`에 들어가는 말이 바뀌어 옛 시험도 고쳐야 한다. 관상가 말투로 다시 쓸 때 함께 바꾼다(Claude).
 
 **지금 말투에 대해.** 문장은 중간전시의 "~해요" 말투 그대로다(`talk/spoken.js`). 관상가 말투로 다시 쓰는 것은 Claude의 다음 작업이고, 규격(필드)은 그대로 둔다. 그래서 캐릭터 쪽은 지금 문장으로 립싱크를 개발해도 된다.
 
@@ -149,16 +152,24 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 
 | type | 보내는 쪽 | 필드 | 언제 |
 |---|---|---|---|
-| `hello` | 분석 | | 분석 화면이 열릴 때. host는 `state`를 다시 보낸다 |
+| `hello` | 분석 | | 분석 화면이 열릴 때(새로 고침 포함). host는 `state`를 다시 보내고 이어서 `sync`를 보낸다 |
 | `state` | 캐릭터 | `snapshot` | 체험 상태가 바뀔 때(`flow.js`의 일곱 단계) |
 | `event` | 아무나 | `event`, `data` | host에게 사건을 부탁(시험 버튼, 터치 질문) |
+| `sync` | 캐릭터 | `snapshot`, `reading`, `answer` | `hello`에 대한 답. 지금 모습 전체. `reading`은 지금 풀이 또는 `null`, `answer`는 `{ utterance, index }` 또는 `null`(`index`는 지금 말하는 줄, 첫 줄 전이면 -1) |
+| `rendered` | 분석 | `what`(`"reading"`), `measurementId` | 분석 화면이 풀이를 다 그렸을 때. host는 이것을 받고 `analysisShown`을 일으킨다 |
 | `measure.progress` | 캐릭터 | `progress`, `nextZone`, `reason` | 촬영 중(초당 몇 번이면 충분) |
 | `measure.result` | 캐릭터 | `measurement` | 촬영이 끝나면, `measureDone` 바로 앞 |
 | `reading` | 캐릭터 | `reading` | 풀이가 나오면(분석 표를 그린다) |
-| `answer.start` | 캐릭터 | `utterance` | 한 주제의 답을 말하기 시작할 때 |
-| `speech.line` | 캐릭터 | `topic`, `index` | 몇 번째 줄을 말하기 시작했는지(립싱크 쪽이 보냄) |
-| `answer.end` | 캐릭터 | `topic` | 답을 다 말했을 때, `answerDone` 바로 앞 |
+| `answer.start` | 캐릭터 | `answerId`, `utterance` | 답을 말하기 시작할 때. `answerId` = `utterance.id` |
+| `speech.line` | 캐릭터 | `answerId`, `topic`, `index` | 그 답의 몇 번째 줄을 말하기 시작했는지(립싱크 쪽이 보냄) |
+| `answer.end` | 캐릭터 | `answerId`, `topic`, `outcome` | 답이 끝났을 때. `outcome`: `done`(끝까지), `interrupted`(도중에 멈춤), `error`(합성·재생 실패) |
 | `focus` | 아무나 | `partIds` | 부위 강조(빈 배열이면 끔) |
+
+**답 id.** `speech.line`, `answer.end`는 `answerId`가 꼭 있어야 한다. 같은 주제를 연달아 물으면 `topic`과 `index`만으로는 어느 답의 줄인지 알 수 없기 때문이다. 분석 화면은 지금 보이는 답의 `answerId`와 다른 `speech.line`을 무시한다(늦게 도착한 앞 답의 메시지).
+
+**답이 끝났을 때 host.** `outcome`이 무엇이든 host는 `answerDone`을 일으켜 `qa`로 돌아간다. 사람이 떠나서 멈춘 것이면 `personLeft`가 먼저 처리되어 `idle`로 가고, 그 뒤의 `answerDone`은 무시된다(`flow.js`: 할 수 없는 사건은 무시). 그래서 지금 `flow.js`를 바꾸지 않아도 된다. 답하는 중에 새 질문을 받아 바로 넘어가는 동작(`answering`에서 `questionAsked`)이 필요하면 `flow.js` 변경과 함께 `contract:` PR로 낸다(Codex 제안).
+
+**분석을 다 보여 줬다는 기준.** host는 `reading`을 보낸 뒤 분석 화면의 `rendered`(같은 `measurementId`)를 받으면 `analysisShown`을 일으킨다. 분석 화면이 닫혀 있거나 응답이 없을 때를 위해 host는 대기 시간을 두고, 시간이 지나면 그대로 넘어간다. 그 시간 값(`public/js/config.js`, ARTIFICIAL)은 Codex가 정한다.
 
 한 바퀴 순서:
 
@@ -170,13 +181,19 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
  measure.result {measurement} ──────────────────────▶
  state(analyzing)  (host.apply("measureDone"))
  reading {reading} ─────────────────────────────────▶ 부위 표, 얼굴 그림
- state(qa)        (host.apply("analysisShown"))
+   ◀──────────────────────────────────────────────── rendered {"reading", measurementId}
+ state(qa)        (host.apply("analysisShown"), 응답이 없으면 대기 시간 뒤)
    ◀── (음성 인식이 주제를 고름, 또는 분석 화면 버튼이 event{questionAsked, {topic}})
  state(answering, topic) ───────────────────────────▶ 질문 표시
- answer.start {utterance} ──────────────────────────▶ 근거 부위 표
- speech.line {topic, 0} … speech.line {topic, n} ───▶ 그 줄의 evidence 밝힘
- answer.end {topic} ────────────────────────────────▶
+ answer.start {answerId, utterance} ────────────────▶ 근거 부위 표
+ speech.line {answerId, topic, 0} … {…, n} ─────────▶ 그 줄의 evidence 밝힘(빈 배열이면 끔)
+ answer.end {answerId, topic, "done"} ──────────────▶
  state(qa)        (host.apply("answerDone"))
+
+분석 화면을 새로 열면(어느 단계에서든)
+   ◀──────────────────────────────────────────────── hello
+ state(지금) ───────────────────────────────────────▶
+ sync {snapshot, reading, answer: {utterance, index}} ▶ 표, 근거, 지금 줄을 한 번에 되살림
 ```
 
 ## 5. 3D 스캐너 (자리만 잡음)

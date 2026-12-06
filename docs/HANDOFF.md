@@ -116,8 +116,8 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
    ```
    브라우저에서 `src/`가 보이려면 `public/`이 아니라 **저장소 맨 위 폴더를 서버로** 띄운다(`/public/character.html`로 연다).
 3. 카메라 없이 개발할 때는 `startMeasurement({ source: "sample" })`에 `addValues`로 값을 넣는다. `tests/contract.test.mjs`의 "3D 스캐너 자리" 시험이 예다.
-4. 캐릭터가 답을 말할 때: `engine.answer(reading, topic)`의 `lines[].text`를 차례로 TTS와 립싱크에 넣고, 줄을 시작할 때마다 `message("speech.line", { topic, index })`를 보낸다.
-5. 시험: `node --test tests/contract.test.mjs`, `node tests/flow.test.mjs`, `node tests/sync.e2e.mjs`.
+4. 캐릭터가 답을 말할 때: `engine.answer(reading, topic)`의 `lines[].text`를 차례로 TTS와 립싱크에 넣고, `message("answer.start", { answerId: u.id, utterance: u })`를 보낸 뒤 줄을 시작할 때마다 `message("speech.line", { answerId: u.id, topic, index })`, 끝나면 `message("answer.end", { answerId: u.id, topic, outcome })`(`done`, `interrupted`, `error`)를 보낸다. 분석 화면이 `hello`를 보내면 `state`에 이어 `sync`로 지금 모습을 보내고, 분석 화면이 `rendered`를 보내면 `analysisShown`을 일으킨다(CONTRACT.md 4절).
+5. 시험: `node --test tests/contract.test.mjs`, `node tests/flow.test.mjs`, `node tests/sync.e2e.mjs`. 지금 `sync.e2e.mjs`의 시험 서버는 `public/`만 내보내서, `/src/engine/api.js`를 쓰는 통합 시험은 저장소 맨 위를 내보내도록 고쳐야 한다(공유 파일, `contract:` PR).
 
 ## 7. 남은 일
 
@@ -144,6 +144,8 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 실사 관상가(영상 또는 캐릭터), 상태별 행동(대기, 듣기, 말하기)
 - [ ] 음성 인식 → 다섯 주제 중 하나 고르기(`questionAsked`, `data.topic`)
 - [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
-- [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus` 메시지로 그리기, `sample.js` 지우기
+- [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus`, `sync` 메시지로 그리기, 다 그리면 `rendered` 보내기, `sample.js` 지우기
+- [ ] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, `answer.end`의 `outcome`과 상관없이 `answerDone`
+- [ ] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가. 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경도 같이
 - [ ] 촬영 안내 대사: `FrameReport.reason`과 `nextZone`을 관상가의 말과 몸짓으로
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
