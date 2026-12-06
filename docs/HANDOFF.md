@@ -136,6 +136,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 이 저장소의 코드 라이선스 정하기(DECISIONS 10)
 - [ ] DECISIONS 1(캐릭터), 2(움직임 방식), 4(음성 엔진), 6(모니터), 7(개인정보) 정하기
 - [ ] 진짜 얼굴로 카메라 실행기 시험: 저장소 맨 위를 정적 서버로 띄우고 `tests/camera-runner.test.html`에서 "촬영 시작". 정면, 양옆을 보면 `done`과 풀이가 나와야 한다
+- [ ] 연속 촬영 기록 모으기: 팀원 몇 명이 `tests/camera-runner.test.html`의 "연속 촬영"으로 한 사람당 5번씩 찍고 "결과 복사"한 것을 Claude에게 넘긴다(사진 없이 풀이 이름과 판정만 담긴다). KNOWN_ISSUES 1을 고칠 근거
 - [ ] 3D 스캐너 기종과 출력 형식
 - [ ] 옛 측정 데이터(약 70명) 내보내기 받기(기준값 재계산용)
 
@@ -144,7 +145,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로는 아직 못 돌려 봄(아래 사람 몫)
 - [ ] 웃는 얼굴 비교(`PoseCompare`): 중간전시 촬영은 정면 뒤에 웃는 얼굴을 따로 찍어 비교 값을 더했다. 카메라 실행기는 아직 안 한다. 그 값을 쓰는 풀이가 있는지 보고 정한다
 - [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
-- [ ] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 경계 근처 부위는 첫 말에 쓰지 않기
+- [ ] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 시뮬레이션으로는 틀리게 말하기보다 먼저 말하는 부위가 바뀐다. 연속 촬영 기록이 모이면 `REPEAT`와 첫 문장 고르기를 다시 정한다(`tools/stability.mjs`로 고치기 전과 뒤를 견준다)
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
 - [ ] 기준값 재계산(데이터를 받으면, KNOWN_ISSUES 4). `engine.test.html`의 알려진 실패 2개도 이때
 - [ ] 3D 스캐너 연동(기종이 정해지면)

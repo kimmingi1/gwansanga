@@ -16,6 +16,10 @@
 <h1>카메라 실행기 시험</h1>
 <p>저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 카메라 영상은 저장하지 않는다. 페이지를 열면 모델만 읽고, 카메라는 "촬영 시작"을 눌러야 켠다.</p>
 <p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
+<p><b>연속 촬영</b>(같은 사람이 여러 번 연달아 찍어 풀이가 얼마나 같게 나오는지 본다, KNOWN_ISSUES 1):
+  <input id="times" type="number" min="2" max="20" value="5" style="width:4em">번
+  <button id="repeat">연속 촬영 시작</button> <button id="copy" disabled>결과 복사</button>
+  <span id="between"></span></p>
 <div class="row">
   <video id="video" muted playsinline></video>
   <div id="state">
@@ -29,10 +33,12 @@
   </div>
 </div>
 <pre id="out"></pre>
+<pre id="summary"></pre>
 <script type="module">
 import { createEngine, loadPartsContent } from "../src/engine/api.js";
 import { prepareCamera, runCamera, cameraDelegate } from "../src/engine/camera-runner.js";
 import { validateMeasurement } from "../src/contract/schema.js";
+import { runOf, summarize } from "../tools/repeat-summary.mjs";
 
 const $ = (id) => document.getElementById(id);
 const engine = createEngine({ content: await loadPartsContent() });
@@ -46,18 +52,16 @@ try {
   window.modelReady = `error: ${error}`;
 }
 let run = null;
+const show = ({ report, face, tier }) => {
+  $("reason").textContent = report.ok ? "좋음" : report.reason;
+  $("zone").textContent = report.nextZone ?? "다 모임";
+  $("progress").textContent = report.progress.toFixed(2);
+  $("tier").textContent = tier;
+  $("face").textContent = face ? `x ${face.x.toFixed(2)} y ${face.y.toFixed(2)} 높이 ${face.fill.toFixed(2)}` : "없음";
+};
 $("start").onclick = async () => {
   $("outcome").textContent = "-"; $("out").textContent = "";
-  run = runCamera({
-    engine, video: $("video"),
-    onFrame: ({ report, face, tier }) => {
-      $("reason").textContent = report.ok ? "좋음" : report.reason;
-      $("zone").textContent = report.nextZone ?? "다 모임";
-      $("progress").textContent = report.progress.toFixed(2);
-      $("tier").textContent = tier;
-      $("face").textContent = face ? `x ${face.x.toFixed(2)} y ${face.y.toFixed(2)} 높이 ${face.fill.toFixed(2)}` : "없음";
-    },
-  });
+  run = runCamera({ engine, video: $("video"), onFrame: show });
   try {
     const { outcome, measurement } = await run.finished;
     $("outcome").textContent = outcome;
@@ -70,7 +74,36 @@ $("start").onclick = async () => {
     $("outcome").textContent = `오류: ${error.name} ${error.message}`;
   }
 };
-$("stop").onclick = () => run?.stop();
+let repeating = false;
+$("stop").onclick = () => { repeating = false; run?.stop(); };
+
+// 연속 촬영: 풀이 문장 고르기(random)를 매번 같은 씨앗으로 두어, 달라지는 것은 측정값 때문인 것만 남긴다.
+const seeded = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const PAUSE_S = 3; // 촬영 사이 쉬는 시간(초). 고개를 정면으로 돌리고 자세를 다시 잡는다
+let report = null;
+$("repeat").onclick = async () => {
+  const times = Math.min(20, Math.max(2, Number($("times").value) || 5));
+  const runs = [];
+  repeating = true; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = "";
+  for (let i = 0; i < times && repeating; i += 1) {
+    for (let s = i ? PAUSE_S : 0; s > 0 && repeating; s -= 1) { $("between").textContent = `다음 촬영까지 ${s}초. 정면을 보세요`; await new Promise((r) => setTimeout(r, 1000)); }
+    $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
+    const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
+    run = runCamera({ engine: one, video: $("video"), onFrame: show });
+    let finished;
+    try { finished = await run.finished; } catch (error) { $("between").textContent = `오류: ${error.name} ${error.message}`; break; }
+    $("outcome").textContent = finished.outcome;
+    if (!finished.measurement) break; // 멈춤
+    const reading = one.read(finished.measurement);
+    runs.push(runOf(finished, reading, one.answer(reading, "character")));
+    report = { when: new Date().toISOString().slice(0, 10), summary: summarize(runs), runs: runs.map(({ parts, ...rest }) => rest) };
+    $("summary").textContent = JSON.stringify(report.summary, null, 2);
+  }
+  repeating = false;
+  $("between").textContent = runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : "";
+  $("copy").disabled = !runs.length;
+};
+$("copy").onclick = () => navigator.clipboard.writeText(JSON.stringify(report, null, 2)).then(() => { $("between").textContent = "복사했습니다"; });
 </script>
 </body>
 </html>

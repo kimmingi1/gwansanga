@@ -9,6 +9,7 @@ import { runCamera, STRICT } from "../src/engine/camera-runner.js";
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
+import { runOf, summarize } from "../tools/repeat-summary.mjs";
 
 const W = 1280, H = 720, PX = 18;
 const rad = (d) => (d * Math.PI) / 180;
@@ -136,4 +137,39 @@ test("촬영 조건은 중간전시와 같은 STRICT이고, 실행 중 늦춰도
   await run.finished;
   assert.deepEqual(STRICT, before);
   assert.equal(STRICT.maxPitch, 8);
+});
+
+// 연속 촬영 요약(tools/repeat-summary.mjs)
+
+test("연속 촬영: 같은 얼굴을 여러 번 찍으면 첫 문장과 근거가 모두 같다고 센다", async () => {
+  const sweep = [0, 0, 0, 14, 14, -14, -14];
+  const list = Array.from({ length: 600 }, (_, i) => face(sweep[i % sweep.length]));
+  const runs = [];
+  for (let i = 0; i < 3; i += 1) {
+    const engine = createEngine({ content, random: () => 0.42 });
+    const finished = await runCamera({ engine, video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
+    const reading = engine.read(finished.measurement);
+    runs.push(runOf(finished, reading, engine.answer(reading, "character")));
+  }
+  const s = summarize(runs);
+  assert.equal(s.runs, 3);
+  assert.equal(s.headline.times, 3);
+  assert.equal(s.headline.sameRate, 100);
+  assert.equal(s.evidence.sameRate, 100);
+  assert.deepEqual(s.opposite, []);
+  assert.equal(runs[0].outcome, "done");
+  assert.ok(!JSON.stringify(runs).includes("data:image"), "사진은 담지 않는다");
+});
+
+test("연속 촬영: 근거 부위가 high와 low로 갈리면 opposite로, 근거로 안 나온 때의 판정도 함께 보인다", () => {
+  const run = (headline, evidence, eyeDir) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds: 5, headline, evidence, names: Object.fromEntries(evidence.map((id) => [id, id])), parts: { eyeSize: { dir: eyeDir, z: eyeDir === "high" ? 0.8 : -0.7 }, noseLength: { dir: "high", z: 1.2 } } });
+  const s = summarize([run("가", ["eyeSize", "noseLength"], "high"), run("가", ["noseLength"], "low"), run("나", ["noseLength"], "high")]);
+  assert.equal(s.headline.value, "가");
+  assert.equal(s.headline.times, 2);
+  assert.equal(s.headline.sameRate, 33.3);
+  assert.deepEqual(s.opposite, ["eyeSize"]);
+  const eye = s.parts.find((p) => p.id === "eyeSize");
+  assert.equal(eye.named, 1);
+  assert.equal(eye.dirs, "high low high");
+  assert.equal(s.parts[0].id, "noseLength");
 });
