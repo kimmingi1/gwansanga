@@ -107,7 +107,7 @@ ok("캐릭터 화면이 없으면 안내 문구가 나온다");
 assert.equal(await late.locator("[data-testid=dev]").count(), 0);
 ok("dev=1이 없으면 조작판이 없다");
 
-// 화면 연결 전에도 브라우저의 공개 엔진 API와 두 창 사이 데이터 전달을 시험한다.
+// host를 거치지 않고 공개 엔진 API로 만든 답을 별도 채널로 보내 본다.
 await analysis.evaluate(async () => {
   const { createBus } = await import("/public/js/bus.js");
   const bus = createBus("gwansanga-sample-e2e");
