@@ -113,6 +113,18 @@ test("새로 촬영을 시작하면 앞의 촬영은 멈춘다", async () => {
   assert.equal((await second.finished).outcome, "stopped");
 });
 
+test("새 장면이 끝내 안 와도(카메라 멈춤) stop()과 cut()은 바로 끝낸다", async () => {
+  const never = () => new Promise(() => {});
+  const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: never });
+  await new Promise((r) => setTimeout(r, 5));
+  a.cut();
+  assert.equal((await a.finished).outcome, "cut");
+  const b = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: never });
+  await new Promise((r) => setTimeout(r, 5));
+  b.stop();
+  assert.equal((await b.finished).outcome, "stopped");
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });

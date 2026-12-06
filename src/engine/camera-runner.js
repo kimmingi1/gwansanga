@@ -110,6 +110,21 @@ function faceOf(landmarks) {
   return { x: nose.x, y: nose.y, fill: Math.abs(chin.y - top.y) };
 }
 
+/**
+ * 다음 카메라 장면까지 기다린다. 화면 갱신(requestAnimationFrame, 60~120Hz)마다 재면 카메라(보통 30fps)의 같은
+ * 장면을 두세 번 세어, 프레임 수로 정한 한도(capture.js zoneTimeoutFrames, maxFrames)에 너무 일찍 닿는다
+ * (2026-12-06 진짜 얼굴 시험: 6.5초에 397장, 오른쪽을 보기 전에 끝남). 새 장면이 나올 때만 깨어나게 한다.
+ */
+export function videoFrames(video) {
+  if (typeof video?.requestVideoFrameCallback === "function") return () => new Promise((r) => video.requestVideoFrameCallback(() => r()));
+  let last = -1;
+  const tick = () => new Promise((r) => requestAnimationFrame(r));
+  return async () => { // requestVideoFrameCallback이 없는 브라우저: 영상 시각이 바뀔 때까지 기다린다
+    do await tick(); while (video.currentTime === last && video.readyState >= 2);
+    last = video.currentTime;
+  };
+}
+
 let current = null;
 
 /**
@@ -124,12 +139,13 @@ let current = null;
  *            stopped면 measurement는 null이고, 나머지는 모은 데까지의 Measurement(덜 모였으면 quality가 낮다).
  *            카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
  *
+ * 프레임마다가 아니라 카메라의 새 장면마다 한 번 잰다(videoFrames).
  * 시험용으로 reader(createFrameReader 대신), openStream, nextFrame, now를 바꿔 넣을 수 있다.
  */
 export function runCamera({
   engine, video, onFrame = () => {}, camera = CAMERA, options = STRICT,
   timeLimitMs = TIME_LIMIT_MS, minFramesAtLimit = MIN_AT_LIMIT,
-  reader = null, openStream = openCameraStream, nextFrame = () => new Promise((r) => requestAnimationFrame(r)), now = () => performance.now(),
+  reader = null, openStream = openCameraStream, nextFrame = null, now = () => performance.now(),
 } = {}) {
   if (!engine?.startMeasurement) throw new Error("runCamera: engine이 필요합니다(createEngine).");
   current?.stop();
@@ -137,6 +153,7 @@ export function runCamera({
   let stopped = false;
   let cutting = false;
   let stream = null;
+  let wake = null; // 새 장면을 기다리는 중에 stop(), cut()이 오면 바로 깨운다(카메라가 멈춰도 끝날 수 있게)
   const release = () => {
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
@@ -144,9 +161,9 @@ export function runCamera({
   };
   const run = {
     session,
-    stop() { stopped = true; release(); if (current === run) current = null; },
+    stop() { stopped = true; release(); if (current === run) current = null; wake?.(); },
     /** 다음 프레임에서 모은 데까지로 끝낸다(카메라가 아직 안 열렸으면 열리자마자). */
-    cut() { cutting = true; },
+    cut() { cutting = true; wake?.(); },
     finished: null,
   };
   current = run;
@@ -165,10 +182,12 @@ export function runCamera({
       video.srcObject = stream;
       await video.play?.();
       const frames = reader ?? createFrameReader(video);
+      const next = nextFrame ?? videoFrames(video);
       let firstFace = null;
       while (!stopped) {
         if (cutting) return end("cut");
-        await nextFrame();
+        await new Promise((r) => { wake = r; next().then(r, r); });
+        wake = null;
         if (stopped) break;
         if (cutting) return end("cut");
         const t = now();

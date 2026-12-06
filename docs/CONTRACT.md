@@ -70,6 +70,7 @@ const { outcome, measurement } = await run.finished;
 | `run.stop()` | 결과 없이 멈추고 카메라를 끈다. 손님이 떠났을 때 |
 
 - 측정 방법과 조건은 중간전시 촬영(`talk/capture-room.js`)과 같다: 같은 MediaPipe 설정, 넓은 화면에서는 가운데 정사각형에서 얼굴 찾기, 같은 엄격한 조건(`STRICT`), 안 모이면 조건 늦추기, 40초 제한. 두 전시의 숫자를 같이 쓰기 위해서다.
+- 카메라의 새 장면마다 한 번 잰다(`requestVideoFrameCallback`). 화면 갱신마다 재면 같은 장면을 두세 번 세어 프레임 수 한도(방향 대기 450장, 최대 400장)에 너무 일찍 닿는다. 이 한도는 초당 30장을 가정한 값이다.
 - 중간전시와 다른 점: 사진(얼굴 그림, 옆얼굴)을 만들지 않고, 웃는 얼굴 비교를 하지 않는다. 카메라 영상과 사진은 저장하지도 밖으로 보내지도 않는다(DECISIONS 7).
 - 시험: `node --test tests/camera-runner.test.mjs`(가짜 장면), 브라우저로 `tests/camera-runner.test.html`(진짜 카메라와 모델).
 
