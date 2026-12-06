@@ -51,6 +51,9 @@ node tools/import-from-old.mjs ../Sang-old             # 실제로 복사
 | [docs/MIGRATION.md](docs/MIGRATION.md) | 옛 저장소 파일을 가져올지, 고칠지, 버릴지 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 팀이 정해야 하는 것과 제안 |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | 중간전시에서 확인된 문제, 새 설계가 풀어야 할 것 |
+| [docs/CONTRACT.md](docs/CONTRACT.md) | 엔진 공통 인터페이스, 측정·풀이·대사 데이터 규격, 두 화면 이벤트 규격 |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | 지금 상태, 브랜치, 파일 소유, 남은 일 (작업 인수인계) |
+| [AGENTS.md](AGENTS.md) | AI 협업 규칙: Claude(엔진)와 Codex(캐릭터, 화면)의 역할과 브랜치 |
 
 ## 표기 습관
 
