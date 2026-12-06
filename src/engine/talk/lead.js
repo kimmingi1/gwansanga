@@ -8,10 +8,15 @@ import { facetsOf, opposed } from "../facets.js";
 // ARTIFICIAL. How much of a value's difference between people survives a second capture of the same
 // person (0..1), estimated from the 61 records of 2026-11-29 grouped by likeness (an estimate: the
 // records carry no identity). Recompute when exhibition visitors are in. Missing keys count as 0.8.
+// eyeTilt 0.25 -> 0.85 (2026-12-06): the 140 mid-exhibition records (back-to-back captures of one person
+// 0.89, records grouped by likeness 0.92, all back-to-back pairs 0.71) and the one teammate whose eye
+// tilt the repeat test recorded (five captures, z -1.1..-1.9) all kept it steady. Why the 61 records
+// gave 0.25 is not known (they were already head-angle corrected). Only this key was changed: the other
+// keys moved 0.3..0.95 depending on how the records were paired, too unsure to use (KNOWN_ISSUES 1).
 export const REPEAT = {
   faceRatio: 0.95, fwhr: 0.96, mouthLift: 0.92, chinWidth: 0.9, philtrumLower: 0.89, symmetry: 0.89, eyeSize: 0.88, mouthFace: 0.87,
   eyeGap: 0.87, upperThird: 0.87, eyeOpen: 0.84, lowerThird: 0.83, middleThird: 0.82, lipRatio: 0.82, jawCheek: 0.77,
-  noseWidth: 0.76, foreheadFace: 0.75, lipFull: 0.75, eyeAsym: 0.69, eyeTilt: 0.25,
+  noseWidth: 0.76, foreheadFace: 0.75, lipFull: 0.75, eyeAsym: 0.69, eyeTilt: 0.85,
 };
 // ARTIFICIAL: how strongly an unsteady value is pushed back, and how many parts the sentence names.
 export const REPEAT_POWER = 3;
