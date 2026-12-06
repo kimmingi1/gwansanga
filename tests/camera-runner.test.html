@@ -2,11 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카메라 실행기 시험</title>
 <style>
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 20px; max-width: 900px; }
-  video { width: 480px; transform: scaleX(-1); background: #222; border-radius: 6px; }
-  .row { display: flex; gap: 20px; align-items: flex-start; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; max-width: 900px; }
+  video { width: 480px; max-width: 100%; transform: scaleX(-1); background: #222; border-radius: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .guide { background: #fff8e1; border: 1px solid #f0d98a; border-radius: 8px; padding: 10px 14px; }
+  .guide ol { margin: 6px 0; padding-left: 22px; }
   pre { background: #f4f4f4; padding: 10px; border-radius: 6px; max-height: 420px; overflow: auto; font-size: 12px; }
   button { font-size: 15px; padding: 6px 14px; margin-right: 6px; }
   #state b { font-variant-numeric: tabular-nums; }
@@ -14,7 +17,17 @@
 </head>
 <body>
 <h1>카메라 실행기 시험</h1>
-<p>저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 카메라 영상은 저장하지 않는다. 페이지를 열면 모델만 읽고, 카메라는 "촬영 시작"을 눌러야 켠다.</p>
+<div class="guide">
+  <b>팀원용: 연속 촬영 기록 남기기</b> (같은 사람을 다시 찍으면 풀이가 얼마나 같은지 모으는 중)
+  <ol>
+    <li>노트북이면 그대로, 휴대폰이면 <b>가로로 눕혀서</b> 얼굴이 화면 가운데 오게 둔다. 밝은 곳이 좋다.</li>
+    <li>아래 "모델"이 GPU나 CPU로 바뀌면 "연속 촬영 시작"을 누르고 카메라를 <b>허용</b>한다.</li>
+    <li>5번 찍는다. 매번 정면을 보다가 "다음 방향"에 맞춰 고개를 왼쪽, 오른쪽으로 살짝 돌린다. 촬영 사이 3초는 정면으로.</li>
+    <li>끝나면 "결과 복사"를 눌러 받은 사람에게 붙여 보낸다.</li>
+  </ol>
+  카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. 복사되는 것은 풀이 문장의 이름과 판정뿐이다.
+</div>
+<p style="color:#666;font-size:13px">개발용: 저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 페이지를 열면 모델만 읽고, 카메라는 버튼을 눌러야 켠다.</p>
 <p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
 <p><b>연속 촬영</b>(같은 사람이 여러 번 연달아 찍어 풀이가 얼마나 같게 나오는지 본다, KNOWN_ISSUES 1):
   <input id="times" type="number" min="2" max="20" value="5" style="width:4em">번
@@ -103,7 +116,14 @@ $("repeat").onclick = async () => {
   $("between").textContent = runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : "";
   $("copy").disabled = !runs.length;
 };
-$("copy").onclick = () => navigator.clipboard.writeText(JSON.stringify(report, null, 2)).then(() => { $("between").textContent = "복사했습니다"; });
+$("copy").onclick = async () => {
+  const text = JSON.stringify(report, null, 2);
+  try { await navigator.clipboard.writeText(text); $("between").textContent = "복사했습니다. 받는 사람에게 붙여 보내세요"; } catch {
+    // 휴대폰 브라우저에서 자동 복사가 막히면 전체를 보여 주고 손으로 복사하게 한다
+    $("summary").textContent = text;
+    $("between").textContent = "자동 복사가 안 됩니다. 아래 글을 길게 눌러 전부 선택해 복사하세요";
+  }
+};
 </script>
 </body>
 </html>
