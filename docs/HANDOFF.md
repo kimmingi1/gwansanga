@@ -1,0 +1,149 @@
+# 작업 인수인계
+
+마지막으로 고친 날: 2026-12-06 (Claude). 다음 사람이 이 문서 하나로 지금 상태를 알 수 있게 쓴다. 상태가 바뀌면 같은 PR에서 이 문서도 고친다.
+
+규칙(역할, 브랜치, PR)은 [`AGENTS.md`](../AGENTS.md), 공통 인터페이스와 규격은 [`docs/CONTRACT.md`](CONTRACT.md).
+
+## 1. 지금 상태
+
+| 것 | 상태 |
+|---|---|
+| 두 화면 뼈대(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 카메라, 마이크, 실제 풀이는 아직 연결 안 됨 |
+| 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, **병합 전**). 이 저장소 경로로 고쳤고 시험이 돈다 |
+| 공통 인터페이스(`src/engine/api.js`) | 만듦(브랜치 `claude/engine-contract`). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
+| 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
+| 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
+| 3D 스캐너 | 장비 미정. 엔진에 들어올 자리(`addValues`, `source: "scanner"`)만 있음 |
+
+## 2. 브랜치와 PR
+
+| 브랜치 | 위에 쌓임 | 내용 | PR | 병합 조건 |
+|---|---|---|---|---|
+| `main` | | 두 화면 뼈대, 문서 | | 사람만 병합 |
+| `import-old-assets` | `main` | 옛 저장소 자산 49개 + 경로 수정 | #1 | **팀원(Taegyu831) 동의와 라이선스 확인 뒤** |
+| `claude/engine-contract` | `import-old-assets` | 공통 인터페이스, 규격, 협업 규칙, 이 문서 | (아직 안 엶) | #1 병합 뒤, Codex 확인 뒤 |
+| `codex/*` | `claude/engine-contract` 권장 | 캐릭터, 립싱크, 음성, 화면 | | Codex가 열고 사람이 병합 |
+
+`claude/engine-contract`는 #1 위에 쌓여 있다. 엔진 파일이 #1에만 있기 때문이다. #1이 병합되면 이 브랜치의 PR은 `main` 기준으로 그대로 들어간다. Codex는 엔진을 써야 하므로 `claude/engine-contract`에서 브랜치를 따서 시작하고, 그 브랜치가 `main`에 들어가면 `main`을 merge해 따라간다.
+
+## 3. PR #1 최종 검토 (2026-12-06, Claude)
+
+**코드와 시험: 문제없음.**
+
+- 가져온 49개 중 41개는 옛 저장소(커밋 `48e91cd`) 파일과 같다(`?v=` 캐시 표시만 뗌). 나머지 8개는 경로를 고친 것뿐이다(`talk/spoken.js`, `talk/bond.js`, `tools/legacy/phrases.mjs`, `tests/legacy/` 5개). 새로 쓴 파일은 `talk/kit.js`, `talk/faces.js` 둘이다.
+- 시험: `flow` 7개, `legacy/talk` 20개, `legacy/camera` 6개, `legacy/pose.test.html`이 모두 통과한다. `legacy/engine.test.html`은 2개가 실패하는데, 옛 저장소에서도 같은 숫자로 실패하는 알려진 문제다(KNOWN_ISSUES 4).
+- GitHub에서 충돌 없음. 리뷰와 댓글은 아직 없음.
+
+**병합 전에 사람이 확인할 것 (막힘):**
+
+1. **팀원 동의.** 옛 저장소의 커밋 270개가 모두 Taegyu831 한 사람의 것이고, 코드 라이선스 파일이 없다. 옮겨 쓰는 것에 대한 동의를 받고 기록한다(누가 만든 부분인지 포함).
+2. **MediaPipe.** `src/engine/vendor/mediapipe/`의 모델과 wasm에 라이선스 문구가 함께 들어 있지 않다(압축된 번들이라 머리말도 없음). MediaPipe 저장소는 Apache License 2.0으로 배포되지만, 모델 파일(`face_landmarker.task`, `hair_segmenter.tflite`)은 모델 카드의 조건이 따로 있을 수 있다. 배포 원본의 라이선스와 모델 카드를 확인해 `NOTICE`에 적는다.
+3. **글꼴.** IBM Plex, Noto Serif KR은 OFL 라이선스 파일이 함께 있다. 괜찮음.
+4. **`parts.json`의 원문 풀이 출처.** 풀이마다 출처 책이나 사이트가 적혀 있지 않다. 적힌 것은 원문 구절(`from`)과 몇 곳에 나왔는지(`n`)뿐이고, 모음의 원본("상(相) 대중 관상 해석 모음")은 어느 저장소에도 없다. MIGRATION.md의 "출처 포함"은 정확하지 않다. 원본 모음을 팀원에게 받아 출처를 `NOTICE`나 `docs/`에 남긴다.
+5. **`NOTICE` 파일.** 아직 없다. 위 2~4를 모아 만든다.
+
+## 4. 프로젝트 구조
+
+```
+AGENTS.md            AI 협업 규칙(역할, 파일 소유, 브랜치)        공유
+CLAUDE.md            Claude용 (AGENTS.md를 불러옴)                 공유
+README.md                                                          공유
+docs/
+  CONCEPT.md FLOW.md DECISIONS.md                                  공유
+  CONTRACT.md        공통 인터페이스, 데이터·이벤트 규격            공유
+  HANDOFF.md         이 문서                                       공유
+  MIGRATION.md KNOWN_ISSUES.md                                     Claude
+  legacy/            옛 설계 기록                                   고치지 않음
+public/              전시 화면 (브라우저 두 창)
+  character.html     세로 화면: 관상가 + host(상태 쥠)              Codex
+  analysis.html      큰 화면: 분석                                  Codex
+  css/               화면 꾸밈                                      Codex
+  fonts/             글꼴(OFL)                                      고치지 않음
+  js/bus.js          두 창 통로(BroadcastChannel)                  공유
+  js/flow.js         일곱 단계 상태 기계                            공유
+  js/config.js       시간, 주제                                     공유
+  js/host.js         상태를 쥐고 알림. 엔진·음성을 여기서 잇는다      Codex
+  js/lines.js        상황 대사(임시)                                Codex
+  js/sample.js       샘플 분석(엔진 연결 뒤 지움)                    Codex
+  js/dev.js          개발용 조작판                                  Codex
+src/
+  contract/          schema.js(데이터), events.js(메시지)           공유
+  engine/            관상 엔진                                      Claude
+    api.js           ★ 공통 입구. 밖에서는 이것만 부른다            Claude
+    vendor/          MediaPipe 모델과 wasm                          고치지 않음
+    talk/            말하기, 촬영 단계(옛 화면 코드 일부 포함)       Claude
+  voice/README.md    (자리만)                                       Codex
+tests/
+  flow.test.mjs sync.e2e.mjs contract.test.mjs                     공유
+  legacy/            옛 엔진 시험                                   Claude
+tools/               가져오기 스크립트, legacy/ 문구·기준값 도구      Claude
+```
+
+## 5. 파일 소유 (Codex가 고쳐도 되는 것과 안 되는 것)
+
+### Codex가 마음대로 고쳐도 되는 것
+
+- `public/character.html`, `public/analysis.html`, `public/css/**`
+- `public/js/host.js`(엔진, 카메라, 음성 연결은 여기서. 단 `flow.js`의 이동 규칙을 우회하지 않는다)
+- `public/js/lines.js`(상황 대사), `public/js/dev.js`, `public/js/sample.js`(엔진이 붙으면 지운다)
+- 새로 만드는 `public/assets/**`(영상, 소리, 그림), `public/js/character/**`, `src/character/**`, `src/voice/**`
+- 새 시험 `tests/character*.mjs`, `tests/voice*.mjs`
+
+### 공유: 고칠 수 있지만 `contract:` PR로 따로, 둘 다 확인
+
+- `src/contract/schema.js`, `src/contract/events.js`, `docs/CONTRACT.md`
+- `public/js/bus.js`, `public/js/flow.js`, `public/js/config.js`(주제 목록은 `schema.js` TOPICS와 같아야 한다. 시간 값은 Codex가 조정해도 되지만 같은 PR 설명에 적는다)
+- `tests/contract.test.mjs`, `tests/flow.test.mjs`, `tests/sync.e2e.mjs`
+- `AGENTS.md`, `CLAUDE.md`, `docs/HANDOFF.md`, `docs/DECISIONS.md`, `README.md`
+
+### Codex가 고치면 안 되는 것
+
+- `src/engine/**` 전체(Claude 소유). 엔진은 `src/engine/api.js`로만 부른다. 고쳐야 할 것이 있으면 PR 설명이나 이슈로 부탁한다.
+  - 특히 판정과 풀이를 정하는 `calibration.js`, `parts.json`, `facets.js`, `story.js`, `talk/spoken.js`
+- `tests/legacy/**`, `tools/**`, `docs/MIGRATION.md`, `docs/KNOWN_ISSUES.md`
+
+### 누구도 고치지 않는 것
+
+- `src/engine/vendor/**`(MediaPipe, 약 18MB), `public/fonts/**`, `src/engine/IMPORTED_FROM.txt`, `docs/legacy/**`
+
+## 6. Codex가 시작하는 법
+
+1. `claude/engine-contract`에서 `codex/<주제>` 브랜치를 딴다.
+2. 엔진은 이렇게 쓴다(자세한 모양은 CONTRACT.md):
+   ```js
+   import { createEngine, loadPartsContent } from "../../src/engine/api.js";
+   const engine = createEngine({ content: await loadPartsContent() });
+   ```
+   브라우저에서 `src/`가 보이려면 `public/`이 아니라 **저장소 맨 위 폴더를 서버로** 띄운다(`/public/character.html`로 연다).
+3. 카메라 없이 개발할 때는 `startMeasurement({ source: "sample" })`에 `addValues`로 값을 넣는다. `tests/contract.test.mjs`의 "3D 스캐너 자리" 시험이 예다.
+4. 캐릭터가 답을 말할 때: `engine.answer(reading, topic)`의 `lines[].text`를 차례로 TTS와 립싱크에 넣고, 줄을 시작할 때마다 `message("speech.line", { topic, index })`를 보낸다.
+5. 시험: `node --test tests/contract.test.mjs`, `node tests/flow.test.mjs`, `node tests/sync.e2e.mjs`.
+
+## 7. 남은 일
+
+### 사람(팀)
+
+- [ ] 팀원(Taegyu831) 동의 받기, 기록 → PR #1 병합 판단
+- [ ] MediaPipe 모델 라이선스, `parts.json` 원문 출처 확인 → `NOTICE` 작성
+- [ ] DECISIONS 1(캐릭터), 2(움직임 방식), 4(음성 엔진), 6(모니터), 7(개인정보) 정하기
+- [ ] 3D 스캐너 기종과 출력 형식
+- [ ] 옛 측정 데이터(약 70명) 내보내기 받기(기준값 재계산용)
+
+### Claude
+
+- [ ] 카메라 실행기: MediaPipe를 돌려 `FaceFrame`을 만드는 브라우저 모듈(`src/engine/camera-runner.js` 예정). 지금은 `talk/capture-room.js`에 화면 코드와 섞여 있다. 만들면 Codex는 화면에서 이것만 부른다
+- [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
+- [ ] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 경계 근처 부위는 첫 말에 쓰지 않기
+- [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
+- [ ] 기준값 재계산(데이터를 받으면, KNOWN_ISSUES 4). `engine.test.html`의 알려진 실패 2개도 이때
+- [ ] 3D 스캐너 연동(기종이 정해지면)
+- [ ] 측정 확인 화면: 관객이 듣는 풀이 경로를 그대로 보여 주기(KNOWN_ISSUES 5). 화면 꾸밈은 Codex와 나눔
+
+### Codex
+
+- [ ] 실사 관상가(영상 또는 캐릭터), 상태별 행동(대기, 듣기, 말하기)
+- [ ] 음성 인식 → 다섯 주제 중 하나 고르기(`questionAsked`, `data.topic`)
+- [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
+- [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus` 메시지로 그리기, `sample.js` 지우기
+- [ ] 촬영 안내 대사: `FrameReport.reason`과 `nextZone`을 관상가의 말과 몸짓으로
+- [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)

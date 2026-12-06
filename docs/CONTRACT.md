@@ -1,0 +1,189 @@
+# 공통 인터페이스와 규격
+
+관상 엔진(Claude 담당)과 캐릭터 시스템·전시 화면(Codex 담당)이 만나는 자리. 코드로는 세 파일이다.
+
+| 파일 | 내용 | 누가 고치나 |
+|---|---|---|
+| `src/engine/api.js` | 엔진의 유일한 입구(측정, 풀이, 답) | Claude. 함수 모양을 바꿀 때는 이 문서와 함께 PR로 |
+| `src/contract/schema.js` | 데이터 규격, 주제 목록, 검사 함수 | 공유. 둘 다 확인하는 PR로만 |
+| `src/contract/events.js` | 두 화면 사이 메시지 규격 | 공유. 둘 다 확인하는 PR로만 |
+
+시험: `node --test tests/contract.test.mjs` (카메라 없이 측정부터 답까지 한 바퀴).
+
+## 1. 흐름 한눈에
+
+```
+ 카메라 ─ MediaPipe ─▶ FaceFrame ─┐
+ 3D 스캐너(예정) ─▶ 비율 값 ──────┤
+                                   ▼
+                   engine.startMeasurement() ─ addFrame / addValues ─▶ (진행, 거절 이유)
+                                   │ finish()
+                                   ▼
+                              Measurement ─ engine.read() ─▶ Reading ─ engine.answer(topic) ─▶ Utterance
+                                                               │                                   │
+                                              분석 화면: 부위 표, 얼굴 그림        캐릭터: TTS, 립싱크, 몸짓
+                                                                                  분석 화면: 근거 부위 강조
+```
+
+- 엔진은 DOM, 카메라, 마이크, 스피커를 쓰지 않는다. 카메라를 열고 MediaPipe를 돌리는 것은 부르는 쪽이 한다. 엔진은 결과 숫자와 문장만 돌려준다.
+- 캐릭터가 하는 **풀이 문장은 엔진이 만든다**. 캐릭터 쪽은 그 문장을 소리와 입 모양과 몸짓으로 옮긴다(DECISIONS 5의 제안 (나): 근거 있는 미리 쓴 문장). 인사, 촬영 안내, 맞장구 같은 **상황 대사는 캐릭터 쪽**이 쓴다.
+- 주제(질문)를 고르는 일(음성 인식 → 다섯 주제 중 하나)은 캐릭터 쪽이 한다. 엔진은 주제 id만 받는다.
+
+## 2. 엔진 입구 (`src/engine/api.js`)
+
+```js
+import { createEngine, loadPartsContent } from "../src/engine/api.js";
+const engine = createEngine({ content: await loadPartsContent(), address: "손님" });
+```
+
+| 함수 | 받는 것 | 돌려주는 것 |
+|---|---|---|
+| `createEngine(opts)` | `content`(parts.json, 필수), `calibration`, `random`, `now`, `address`(부르는 말, 기본 "손님") | 엔진 |
+| `engine.startMeasurement({ source })` | `source`: `"camera"`, `"scanner"`, `"sample"` | 측정 세션 |
+| `session.addFrame(frame)` | FaceFrame (아래) | FrameReport |
+| `session.addValues({ values, pose, weight, t })` | 이미 계산한 비율 값(스캐너, 샘플) | FrameReport |
+| `session.done`, `.progress`, `.nextZone`, `.frames` | | 다 모였는지, 0..1, 다음 방향, 받은 프레임 수 |
+| `session.finish()` | | Measurement |
+| `engine.read(measurement, { age })` | `age`: 20, 30, 40, 50 또는 null | Reading |
+| `engine.answer(reading, topic)` | 주제 id | Utterance |
+
+`done`이 참이 되면 부르는 쪽이 `finish()`한다. 시간 제한(`public/js/config.js`의 `measureHardLimitMs`)이 지나면 다 안 모였어도 `finish()`할 수 있다. 그때는 `quality`가 낮게 나온다.
+
+## 3. 데이터 규격
+
+모든 자료는 평범한 객체라 `BroadcastChannel`로 그대로 보낼 수 있다. 판(`schema`)은 필드를 빼거나 뜻을 바꿀 때만 올린다. 필드를 더하기만 할 때는 그대로 둔다. 받는 쪽은 모르는 필드를 무시한다.
+
+### FaceFrame (`addFrame`에 넣는 것)
+
+| 필드 | 형 | 뜻 |
+|---|---|---|
+| `landmarks` | `{x,y,z}[]` 또는 `null` | MediaPipe FaceLandmarker `faceLandmarks[0]`. 0..1 정규화, 468개 이상(478이면 홍채 포함). 얼굴이 없으면 `null` |
+| `width`, `height` | 수 | 영상 크기(화소) |
+| `t` | 수 | 시각(ms). 없으면 지금 |
+| `blend` | `{이름: 점수}` | `faceBlendshapes[0].categories`를 바꾼 것. 웃음, 눈 감음 판정에 쓴다. 없어도 된다 |
+
+### FrameReport (`addFrame`, `addValues`가 돌려주는 것)
+
+| 필드 | 뜻 |
+|---|---|
+| `ok` | 이 프레임을 썼는가 |
+| `reason` | 안 썼다면 왜: `none`(얼굴 없음), `far`, `near`, `off-center`, `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown`, `bad-input`. 캐릭터가 이걸 보고 "조금 가까이 오게나" 같은 말을 고른다 |
+| `progress` | 0..1 |
+| `nextZone` | 다음에 보여 줄 방향 `front`, `left`, `right`, 다 모였으면 `null`. 캐릭터의 촬영 안내 대사에 쓴다 |
+| `done` | 다 모였는가 |
+
+### Measurement (얼굴 측정 결과, `gwansanga.measurement/1`)
+
+| 필드 | 형 | 뜻 |
+|---|---|---|
+| `schema` | 문자 | `"gwansanga.measurement/1"` |
+| `id` | 문자 | 이 측정의 id. Reading과 Utterance가 이 id를 단다 |
+| `source` | 문자 | `camera`, `scanner`, `sample` |
+| `takenAt`, `durationMs` | 수 | 시작 시각, 걸린 시간 |
+| `frames` | 정수 | 쓴 프레임 수 |
+| `values` | `{비율키: 수 또는 null}` | 비율 값(`src/engine/calibration.js`의 키). 못 잰 값은 `null` |
+| `coverage`, `zones` | | 고개 각도 범위, 방향별 프레임 수 |
+| `context` | | 촬영 조건(평균 pitch, 얼굴 크기, 보정량). 기준값 재계산용 |
+| `quality` | `{score, level, stability, reasons}` | **측정 신뢰도**. `score` 0..1, `level` `good`/`fair`/`poor`, `reasons` `few-frames`, `unstable`, `no-turn` |
+| `calibrationVersion` | 문자 | 어느 기준값으로 판정했는가. 전시 중에는 고정 |
+
+측정 신뢰도 `score` = 0.5 × 안정도(앞뒤 절반 프레임 값이 얼마나 같은가) + 0.25 × 모은 양 + 0.25 × 세 방향을 다 봤는가. 비중과 단계 경계(0.75, 0.45)는 ARTIFICIAL.
+
+### Reading (관상 풀이 결과, `gwansanga.reading/1`)
+
+| 필드 | 뜻 |
+|---|---|
+| `measurementId`, `calibrationVersion`, `age` | 어느 측정에서 나왔나 |
+| `headline` | 한 줄 요약 ("이성적인 판단과 … 돋보이는 사람") |
+| `who` | headline의 앞부분(사람을 꾸미는 말) |
+| `parts` | **분석 부위** 목록(MeasuredPart), 두드러진 순서 |
+| `top` | 가장 두드러진 부위 id 1~3개(분석 화면 첫 줄) |
+| `confidence` | 풀이 전체의 신뢰도(지금은 측정 `quality.score`와 같다) |
+| `values` | 측정 값 사본(다른 창에서 답을 다시 만들 때 쓴다) |
+
+### MeasuredPart (분석 부위)
+
+| 필드 | 예 | 뜻 |
+|---|---|---|
+| `id` | `"jaw"` | 부위 카드 id(`parts.json`). 강조, 근거 표시에 쓰는 이름 |
+| `part` | `"턱"` | 부위 이름 |
+| `key`, `label` | `"jawCheek"`, `"턱 너비 / 광대 너비"` | 판정에 쓴 비율 |
+| `value`, `unit`, `display` | `83.2`, `"%"`, `"83.2%"` | 잰 값 |
+| `typical` | `"80.0%"` | 보통 값(기준값의 가운데) |
+| `z` | `2.1` | 보통에서 몇 단계 떨어졌나 |
+| `dir` | `"high"` | `high`, `low`, `middle`(보통) |
+| `name` | `"꽤 넓고 각진 턱"` | 부르는 이름(세기 말 포함) |
+| `reliability` | `"medium"` | 이 비율을 얼마나 믿을 수 있나(랜드마크 특성, `calibration.js`) |
+| `confidence` | `0.75` | **이 부위 판정의 신뢰도** 0..1 = 비율 신뢰도 × 측정 신뢰도 × (경계 근처면 0.6) |
+| `nearBoundary` | `false` | 보통과 한쪽의 경계(0.5단계) 근처인가. 참이면 단정하지 말 것(KNOWN_ISSUES 1) |
+| `sentence` | `"턱 너비가 광대 너비의 83%입니다. 보통은 80%쯤입니다."` | 근거 문장 |
+| `gist`, `readings` | | 한 줄 요약, 모아 온 원문 풀이 `{text, domain}` |
+| `draw` | `[["jawLeft","jawRight"], …]` | 얼굴 그림에 그을 선(랜드마크 이름 쌍, `features.js` LANDMARK) |
+
+### Utterance (대사 출력, `gwansanga.utterance/1`)
+
+| 필드 | 뜻 |
+|---|---|
+| `topic`, `label` | 주제 id와 이름 |
+| `measurementId` | 어느 측정의 답인가 |
+| `lines` | 줄 목록. 한 줄 = 한 숨. `{ text, marked, evidence }` |
+| `lines[].text` | **소리로 읽을 글**(표시 없음). TTS, 립싱크에 이것을 넣는다 |
+| `lines[].marked` | 강조 표시가 있는 글. `⟦강조⟧`, `⟪부위id|부위 이름⟫`. 화면에서 꾸밀 때 쓴다 |
+| `lines[].evidence` | 그 줄이 근거로 댄 부위 id. 캐릭터가 그 줄을 말하는 동안 분석 화면이 이 부위를 밝힌다 |
+| `speech` | 모든 줄의 `text`를 이은 것 |
+| `evidence` | 답 전체의 근거 부위 id |
+| `memo` | 짧은 요약 말(카드, 자막용) |
+
+주제 id: `character`(성격), `money`(재물), `love`(사랑), `timing`(시기), `bond`(인연). `public/js/config.js`의 TOPICS와 같다. 엔진 안쪽 이름(`self`, `work`, `time`)은 밖으로 내보내지 않는다.
+
+**지금 말투에 대해.** 문장은 중간전시의 "~해요" 말투 그대로다(`talk/spoken.js`). 관상가 말투로 다시 쓰는 것은 Claude의 다음 작업이고, 규격(필드)은 그대로 둔다. 그래서 캐릭터 쪽은 지금 문장으로 립싱크를 개발해도 된다.
+
+## 4. 이벤트 (두 화면 동기화, `src/contract/events.js`)
+
+통로는 `public/js/bus.js`(BroadcastChannel, 같은 컴퓨터 같은 브라우저). 규칙:
+
+- **상태는 하나가 쥔다.** 캐릭터 화면(host)만 상태를 바꾼다. 분석 화면은 받아서 그린다. 분석 화면의 버튼은 `event`로 host에 부탁한다.
+- **엔진은 host 쪽 창에서 돈다.** 카메라가 그쪽에 붙어 있고, 측정과 풀이 결과는 메시지로 분석 화면에 보낸다.
+- 지금 있는 세 메시지(`hello`, `state`, `event`)는 모양을 바꾸지 않는다. 새 메시지는 `message(type, payload)`로 만들어 `type`, `v`, `seq`, `at`이 붙는다.
+- 받는 쪽은 모르는 `type`을 무시하고, `validateMessage()`로 검사할 수 있다.
+
+| type | 보내는 쪽 | 필드 | 언제 |
+|---|---|---|---|
+| `hello` | 분석 | | 분석 화면이 열릴 때. host는 `state`를 다시 보낸다 |
+| `state` | 캐릭터 | `snapshot` | 체험 상태가 바뀔 때(`flow.js`의 일곱 단계) |
+| `event` | 아무나 | `event`, `data` | host에게 사건을 부탁(시험 버튼, 터치 질문) |
+| `measure.progress` | 캐릭터 | `progress`, `nextZone`, `reason` | 촬영 중(초당 몇 번이면 충분) |
+| `measure.result` | 캐릭터 | `measurement` | 촬영이 끝나면, `measureDone` 바로 앞 |
+| `reading` | 캐릭터 | `reading` | 풀이가 나오면(분석 표를 그린다) |
+| `answer.start` | 캐릭터 | `utterance` | 한 주제의 답을 말하기 시작할 때 |
+| `speech.line` | 캐릭터 | `topic`, `index` | 몇 번째 줄을 말하기 시작했는지(립싱크 쪽이 보냄) |
+| `answer.end` | 캐릭터 | `topic` | 답을 다 말했을 때, `answerDone` 바로 앞 |
+| `focus` | 아무나 | `partIds` | 부위 강조(빈 배열이면 끔) |
+
+한 바퀴 순서:
+
+```
+캐릭터(host)                                          분석
+ state(greeting) ───────────────────────────────────▶ "말을 걸고 있다"
+ state(measuring) ──────────────────────────────────▶ "얼굴을 살피는 중"
+ measure.progress {0.3, "left", null} ×n ───────────▶ 진행 막대
+ measure.result {measurement} ──────────────────────▶
+ state(analyzing)  (host.apply("measureDone"))
+ reading {reading} ─────────────────────────────────▶ 부위 표, 얼굴 그림
+ state(qa)        (host.apply("analysisShown"))
+   ◀── (음성 인식이 주제를 고름, 또는 분석 화면 버튼이 event{questionAsked, {topic}})
+ state(answering, topic) ───────────────────────────▶ 질문 표시
+ answer.start {utterance} ──────────────────────────▶ 근거 부위 표
+ speech.line {topic, 0} … speech.line {topic, n} ───▶ 그 줄의 evidence 밝힘
+ answer.end {topic} ────────────────────────────────▶
+ state(qa)        (host.apply("answerDone"))
+```
+
+## 5. 3D 스캐너 (자리만 잡음)
+
+- 장비와 출력 형식이 아직 정해지지 않았다. 정해지면 Claude가 붙인다.
+- 들어오는 길은 두 가지로 열어 두었다.
+  1. 스캐너가 얼굴 점(랜드마크 이름별 3D 좌표)을 준다 → `features.js`의 `computeFrontFeatures`로 비율을 계산해 `addValues({ values, pose })`로 넣는다.
+  2. 스캐너가 깊이 값(코 높이, 턱 깊이 등)을 준다 → 비율 키를 새로 더한다(`calibration.js`에 기준값 필요). 규격은 필드를 더하기만 하므로 판은 그대로다.
+- 어느 쪽이든 `Measurement.source`는 `"scanner"`이고, Reading과 Utterance의 모양은 같다. 캐릭터 쪽은 고칠 것이 없다.
+- 옛 저장소의 `dist/lab/`(3D 깊이 시험)은 아직 가져오지 않았다(MIGRATION.md 보류).

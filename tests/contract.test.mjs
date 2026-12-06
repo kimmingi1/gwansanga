@@ -1,0 +1,158 @@
+// 공통 인터페이스(src/engine/api.js)와 데이터·이벤트 규격(src/contract) 시험.
+// 카메라 없이 표준 얼굴(canonical face)을 돌려 만든 가짜 MediaPipe 랜드마크로 측정부터 답까지 한 바퀴 돈다.
+//   node --test tests/contract.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createEngine, loadPartsContent, CALIBRATION_VERSION } from "../src/engine/api.js";
+import { canonicalPoints } from "../src/engine/pose.js";
+import { computeFrontFeatures, LANDMARK } from "../src/engine/features.js";
+import { TOPICS as SCREEN_TOPICS } from "../public/js/config.js";
+import { TOPICS, TOPIC_IDS, plainText, validateMeasurement, validateReading, validateUtterance } from "../src/contract/schema.js";
+import { MESSAGES, message, validateMessage } from "../src/contract/events.js";
+
+const W = 1280, H = 720, PX = 18; // 화면 크기와 1cm당 화소: 얼굴이 화면 높이의 절반쯤
+const rad = (d) => (d * Math.PI) / 180;
+const yawR = (p, a) => ({ x: p.x * Math.cos(a) - p.z * Math.sin(a), y: p.y, z: p.x * Math.sin(a) + p.z * Math.cos(a) });
+const pitchR = (p, a) => ({ x: p.x, y: p.y * Math.cos(a) + p.z * Math.sin(a), z: -p.y * Math.sin(a) + p.z * Math.cos(a) });
+
+/** 표준 얼굴을 고개 돌린 채로 화면 가운데 두고, MediaPipe처럼 0..1로 정규화한 랜드마크 468개. */
+function landmarksAt(yaw, pitch = 0) {
+  const pts = canonicalPoints(PX);
+  const list = Array.from({ length: 468 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  for (const [name, index] of Object.entries(LANDMARK)) {
+    const q = pitchR(yawR(pts[name], rad(yaw)), rad(pitch));
+    list[index] = { x: (q.x + W / 2) / W, y: (q.y + H / 2) / H, z: q.z / W };
+  }
+  return list;
+}
+
+const content = await loadPartsContent();
+const fixed = () => 0.42; // 문장 고르기를 고정해 시험이 매번 같게
+
+/** 정면, 왼쪽, 오른쪽을 번갈아 보며 다 될 때까지 프레임을 넣는다. */
+function measureCanonical(engine) {
+  const m = engine.startMeasurement({ source: "camera" });
+  const sweep = [0, 0, 0, 14, 14, -14, -14];
+  let t = 0;
+  for (let i = 0; i < 600 && !m.done; i += 1) m.addFrame({ landmarks: landmarksAt(sweep[i % sweep.length]), width: W, height: H, t: (t += 33) });
+  return m;
+}
+
+test("화면과 엔진의 주제 id가 같다", () => {
+  assert.deepEqual(TOPIC_IDS, SCREEN_TOPICS.map((t) => t.id));
+  assert.deepEqual(TOPICS.map((t) => t.label), SCREEN_TOPICS.map((t) => t.label));
+});
+
+test("강조 표시를 떼면 소리로 읽을 글만 남는다", () => {
+  assert.equal(plainText("⟪jaw|꽤 넓은 턱⟫에서 ⟦끈기⟧가 보여요."), "꽤 넓은 턱에서 끈기가 보여요.");
+});
+
+test("얼굴이 없거나 잘못된 입력은 받지 않고 이유를 알려 준다", () => {
+  const m = createEngine({ content }).startMeasurement();
+  assert.equal(m.addFrame({ landmarks: null, width: W, height: H }).reason, "none");
+  assert.equal(m.addFrame({ landmarks: [], width: W, height: H }).reason, "bad-input");
+  assert.equal(m.addFrame({ landmarks: landmarksAt(0), width: 0, height: H }).reason, "bad-input");
+  assert.equal(m.frames, 0);
+});
+
+test("고개를 너무 돌린 프레임은 이유와 함께 거절한다", () => {
+  const r = createEngine({ content }).startMeasurement().addFrame({ landmarks: landmarksAt(40), width: W, height: H });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "yaw");
+});
+
+test("측정: 정면과 좌우를 보면 끝나고, 결과가 규격에 맞고, 값이 표준 얼굴과 맞는다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const m = measureCanonical(engine);
+  assert.ok(m.done, `끝나지 않음: progress ${m.progress}, frames ${m.frames}`);
+  const measurement = m.finish();
+  assert.deepEqual(validateMeasurement(measurement), []);
+  assert.equal(measurement.calibrationVersion, CALIBRATION_VERSION);
+  assert.equal(measurement.quality.level, "good", JSON.stringify(measurement.quality));
+  const truth = computeFrontFeatures(canonicalPoints(PX));
+  for (const key of ["noseWidth", "eyeSize", "jawCheek", "lowerThird"]) {
+    assert.ok(Math.abs(measurement.values[key] - truth[key]) < 0.05 * Math.abs(truth[key]), `${key} ${measurement.values[key]} vs ${truth[key]}`);
+  }
+  // 측정 결과는 창 사이로 보낼 수 있어야 한다(BroadcastChannel은 구조화 복제)
+  assert.deepEqual(JSON.parse(JSON.stringify(measurement)).values, measurement.values);
+});
+
+test("풀이: 규격에 맞고, 부위마다 값·보통값·방향·신뢰도가 있다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = engine.read(measureCanonical(engine).finish(), { age: 30 });
+  assert.deepEqual(validateReading(reading), []);
+  assert.ok(reading.top.length >= 1 && reading.top.length <= 3);
+  for (const p of reading.parts) assert.ok(p.confidence <= 1 && p.confidence >= 0);
+  // 경계 근처 부위는 신뢰도가 낮다
+  for (const p of reading.parts.filter((x) => x.nearBoundary)) {
+    const same = reading.parts.find((x) => !x.nearBoundary && x.reliability === p.reliability);
+    if (same) assert.ok(p.confidence < same.confidence, `${p.id} ${p.confidence} vs ${same.id} ${same.confidence}`);
+  }
+});
+
+test("답: 다섯 주제 모두 규격에 맞고, 표시가 없는 말과 근거 부위를 준다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = engine.read(measureCanonical(engine).finish(), { age: 30 });
+  let withEvidence = 0;
+  for (const topic of TOPIC_IDS) {
+    const u = engine.answer(reading, topic);
+    assert.deepEqual(validateUtterance(u, reading), [], topic);
+    assert.ok(!u.speech.includes("\u0001") && !u.speech.includes("손님님"), u.speech);
+    if (u.evidence.length) withEvidence += 1;
+  }
+  assert.ok(withEvidence >= 1, "어느 답도 근거 부위를 대지 않음");
+});
+
+test("다른 창에서 받은 풀이(복제본)로도 답을 만든다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const copy = JSON.parse(JSON.stringify(engine.read(measureCanonical(engine).finish())));
+  const u = engine.answer(copy, "character");
+  assert.deepEqual(validateUtterance(u, copy), []);
+});
+
+test("모르는 주제는 거절한다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = engine.read(measureCanonical(engine).finish());
+  assert.throws(() => engine.answer(reading, "self"), /알 수 없는 주제/);
+});
+
+test("3D 스캐너 자리: 계산된 값으로도 측정과 풀이가 된다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const m = engine.startMeasurement({ source: "scanner" });
+  const values = computeFrontFeatures(canonicalPoints(PX));
+  for (let i = 0; i < 60; i += 1) m.addValues({ values, pose: { yaw: [0, 14, -14][i % 3], pitch: 0, roll: 0 }, t: i * 33 });
+  const measurement = m.finish();
+  assert.deepEqual(validateMeasurement(measurement), []);
+  assert.equal(measurement.source, "scanner");
+  assert.deepEqual(validateReading(engine.read(measurement)), []);
+});
+
+test("이벤트: 지금 쓰는 세 메시지는 모양 그대로 통과한다", () => {
+  assert.deepEqual(validateMessage({ type: "hello" }), []);
+  assert.deepEqual(validateMessage({ type: "state", snapshot: { state: "idle" } }), []);
+  assert.deepEqual(validateMessage({ type: "event", event: "reset", data: {} }), []);
+});
+
+test("이벤트: 새 메시지는 만든 그대로 통과하고, 틀린 것은 걸린다", () => {
+  const engine = createEngine({ content, random: fixed });
+  const measurement = measureCanonical(engine).finish();
+  const reading = engine.read(measurement);
+  const utterance = engine.answer(reading, "money");
+  const good = [
+    message("measure.progress", { progress: 0.4, nextZone: "left", reason: null }),
+    message("measure.result", { measurement }),
+    message("reading", { reading }),
+    message("answer.start", { utterance }),
+    message("speech.line", { topic: "money", index: 0 }),
+    message("answer.end", { topic: "money" }),
+    message("focus", { partIds: utterance.lines[0].evidence }),
+  ];
+  for (const msg of good) assert.deepEqual(validateMessage(msg), [], msg.type);
+  assert.deepEqual(new Set(good.map((m) => m.type)), new Set(Object.keys(MESSAGES).filter((t) => !["hello", "state", "event"].includes(t))));
+  assert.ok(good.every((m, i) => i === 0 || m.seq > good[i - 1].seq), "seq가 늘어나야 함");
+  assert.deepEqual(validateMessage({ type: "what" }), ["type"]);
+  assert.deepEqual(validateMessage(message("speech.line", { topic: "self", index: 0 })), ["topic"]);
+  assert.deepEqual(validateMessage(message("measure.progress", { progress: 2, nextZone: "up", reason: "x" })), ["progress", "nextZone", "reason"]);
+  assert.throws(() => message("nope"));
+});
