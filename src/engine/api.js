@@ -84,7 +84,9 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
         const pose = estimatePose(raw);
         const frontal = computeFrontFeatures(frontalizePoints(raw, pose));
         const values = applyPoseResidual(frontal, pose);
-        const faceFill = vertical(raw.meshTop, raw.chin) / height;
+        // 얼굴 크기는 화면의 짧은 변에 견준다. 가로 화면(카메라, 노트북)에서는 높이라 중간전시와 같고, 세로로 든
+        // 휴대폰에서는 폭이다. 높이에 견주면 세로 화면에서 얼굴이 작게 나와 늘 "far"가 된다(2026-12-06 휴대폰 시험).
+        const faceFill = vertical(raw.meshTop, raw.chin) / Math.min(width, height);
         const centerOffset = Math.abs(raw.noseTip.x / width - 0.5);
         if (relaxTick) {
           const next = relaxTick(t, capture.added);

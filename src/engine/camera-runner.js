@@ -101,13 +101,14 @@ export function createFrameReader(video, { crop = true } = {}) {
   };
 }
 
-/** 화면에 얼굴 위치를 그리고 싶을 때: 코끝 위치(0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음)와 얼굴 높이 비율. */
-function faceOf(landmarks) {
+/** 화면에 얼굴 위치를 그리고 싶을 때: 코끝 위치(0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음)와
+ *  얼굴 높이를 화면 짧은 변에 견준 비율(측정의 far, near 판정과 같은 기준). */
+function faceOf(landmarks, width, height) {
   if (!landmarks) return null;
   const nose = landmarks[LANDMARK.noseTip];
   const top = landmarks[LANDMARK.meshTop];
   const chin = landmarks[LANDMARK.chin];
-  return { x: nose.x, y: nose.y, fill: Math.abs(chin.y - top.y) };
+  return { x: nose.x, y: nose.y, fill: (Math.abs(chin.y - top.y) * height) / Math.min(width, height) };
 }
 
 /**
@@ -195,7 +196,7 @@ export function runCamera({
         if (!seen || stopped) continue;
         if (seen.landmarks) firstFace ??= t;
         const report = session.addFrame({ landmarks: seen.landmarks, width: seen.width, height: seen.height, t, blend: seen.blend, light: seen.light });
-        onFrame({ report, face: faceOf(seen.landmarks), tier: session.tier, t });
+        onFrame({ report, face: faceOf(seen.landmarks, seen.width, seen.height), tier: session.tier, t });
         if (session.done) return end("done");
         const late = session.tier > 1 || (firstFace !== null && t - firstFace > timeLimitMs);
         if (late && session.frames >= minFramesAtLimit) return end("time");

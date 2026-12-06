@@ -64,12 +64,13 @@ const { outcome, measurement } = await run.finished;
 |---|---|
 | `prepareCamera()` | MediaPipe 모델을 한 번 읽는다. 여러 번 불러도 한 번만. `cameraDelegate()`는 `"GPU"`, `"CPU"` 또는 `null` |
 | `runCamera({ engine, video, onFrame, camera, timeLimitMs })` | 카메라를 열어 `video`에 보여 주고 프레임마다 측정한다. 한 번에 하나만 돈다(새로 부르면 앞의 것은 멈춘다). `video`를 거울처럼 뒤집는 것은 화면 CSS 몫 |
-| `onFrame({ report, face, tier, t })` | `report`는 FrameReport. `face`는 `{x, y, fill}`(코끝 위치 0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음, 얼굴 높이 비율) 또는 `null`. 촬영 안내 대사와 화살표는 이것으로 고른다 |
+| `onFrame({ report, face, tier, t })` | `report`는 FrameReport. `face`는 `{x, y, fill}`(코끝 위치 0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음, 얼굴 높이를 화면 짧은 변에 견준 비율) 또는 `null`. 촬영 안내 대사와 화살표는 이것으로 고른다 |
 | `run.finished` | `{ outcome, measurement }`. `outcome`: `done`(다 모임), `time`(얼굴을 처음 본 뒤 40초, 또는 마지막 단계까지 늦춤. 쓸 만한 프레임 15장 이상일 때), `cut`(`run.cut()`), `stopped`(`run.stop()`, 이때만 `measurement`가 `null`). 카메라를 못 열면(권한 거부 등) 오류로 끝난다 |
 | `run.cut()` | 모은 데까지로 끝낸다. 화면 쪽 시간 제한(`measureHardLimitMs`)에 쓴다 |
 | `run.stop()` | 결과 없이 멈추고 카메라를 끈다. 손님이 떠났을 때 |
 
 - 측정 방법과 조건은 중간전시 촬영(`talk/capture-room.js`)과 같다: 같은 MediaPipe 설정, 넓은 화면에서는 가운데 정사각형에서 얼굴 찾기, 같은 엄격한 조건(`STRICT`), 안 모이면 조건 늦추기, 40초 제한. 두 전시의 숫자를 같이 쓰기 위해서다.
+- 얼굴 크기(`far`, `near` 판정)는 화면의 짧은 변에 견준다. 가로 화면에서는 높이(중간전시와 같음), 세로로 든 휴대폰에서는 폭이다. 그래서 휴대폰은 세로 그대로 써도 된다.
 - 카메라의 새 장면마다 한 번 잰다(`requestVideoFrameCallback`). 화면 갱신마다 재면 같은 장면을 두세 번 세어 프레임 수 한도(방향 대기 450장, 최대 400장)에 너무 일찍 닿는다. 이 한도는 초당 30장을 가정한 값이다.
 - 중간전시와 다른 점: 사진(얼굴 그림, 옆얼굴)을 만들지 않고, 웃는 얼굴 비교를 하지 않는다. 카메라 영상과 사진은 저장하지도 밖으로 보내지도 않는다(DECISIONS 7).
 - 시험: `node --test tests/camera-runner.test.mjs`(가짜 장면), 브라우저로 `tests/camera-runner.test.html`(진짜 카메라와 모델).

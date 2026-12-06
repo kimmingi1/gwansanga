@@ -71,6 +71,16 @@ test("relax를 켜면 잘 안 모일 때 조건을 늦추고 그 단계를 측�
   assert.equal(createEngine({ content }).startMeasurement().finish().context.captureTier, 0);
 });
 
+test("세로 화면(휴대폰)에서도 얼굴 크기를 짧은 변에 견주어 같은 얼굴을 같게 판정한다", () => {
+  // 같은 얼굴(1cm당 같은 화소)을 가로 1280x720과 세로 720x1280 화면 가운데에 둔다
+  const at = (w, h) => landmarksAt(0).map((p) => ({ x: (p.x * W - W / 2 + w / 2) / w, y: (p.y * H - H / 2 + h / 2) / h, z: (p.z * W) / w }));
+  const strict = { minFaceFill: 0.36, maxFaceFill: 0.55 };
+  const wide = createEngine({ content }).startMeasurement({ options: strict }).addFrame({ landmarks: at(1280, 720), width: 1280, height: 720, t: 0 });
+  const tall = createEngine({ content }).startMeasurement({ options: strict }).addFrame({ landmarks: at(720, 1280), width: 720, height: 1280, t: 0 });
+  assert.equal(wide.ok, true);
+  assert.equal(tall.ok, true, `세로 화면에서 거절: ${tall.reason}`);
+});
+
 test("고개를 너무 돌린 프레임은 이유와 함께 거절한다", () => {
   const r = createEngine({ content }).startMeasurement().addFrame({ landmarks: landmarksAt(40), width: W, height: H });
   assert.equal(r.ok, false);
