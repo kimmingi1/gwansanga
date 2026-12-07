@@ -1,0 +1,22 @@
+name: Cross-agent PR review signal
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  signal:
+    if: >-
+      vars.AGENT_PR_REVIEW == 'enabled' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner &&
+      (startsWith(github.head_ref, 'claude/') || startsWith(github.head_ref, 'codex/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo 'PR is ready for cross-agent review.'
