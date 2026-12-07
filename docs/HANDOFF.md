@@ -14,7 +14,7 @@
 | 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음) |
 | 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
 | 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
-| PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review.yml`) | 켜짐(PR #7, 사람이 API 키와 `AGENT_PR_REVIEW` 설정). `main`으로 가는 `claude/*` PR은 Codex가, `codex/*` PR은 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 기준 브랜치만 바꾸면 돌지 않는다. 아직 한 번도 돌지 않아 실제 동작은 확인 전 |
+| PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). `main`으로 가는 `claude/*` PR은 Codex가, `codex/*` PR은 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
 | 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
 | 3D 스캐너 | 장비 미정. 엔진에 들어올 자리(`addValues`, `source: "scanner"`)만 있음 |
@@ -41,6 +41,7 @@
 | #5 | `claude/handoff-after-merge` | 병합 뒤 상태로 이 문서와 CLAUDE.md 갱신 |
 | #6 | `claude/camera-runner` | 카메라 실행기, 카메라 시험 페이지(연속 촬영 포함), `dark` 판정, 휴대폰 세로 화면, 흉내 계산 도구 |
 | #7 | `codex/automatic-pr-review` | PR 교차 자동 리뷰 워크플로 |
+| #11 | `codex/fix-review-trigger` | 교차 리뷰를 신호(`pull_request`)와 리뷰(`workflow_run`)로 나눔(GitHub가 공개 저장소의 `pull_request_target`을 막아서, 이슈 #10) |
 
 **겹쳐 쌓은 PR 병합 주의.** #2는 #1 위에, #3은 #2 위에 쌓여 있었다. #1을 병합해도 GitHub가 #2의 기준을 `main`으로 바꾸지 않아서(기준 브랜치를 지우지 않으면 바뀌지 않는다) #2, #3이 중간 브랜치에 병합됐고, #4로 다시 `main`에 옮겼다. 앞으로 PR을 겹쳐 쌓으면, 앞 PR을 병합한 뒤 다음 PR의 기준을 `main`으로 바꾸고(제목 옆 Edit) 병합한다.
 
@@ -161,7 +162,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] PR #6, #7 병합, Pages를 `main`으로 옮김(2026-12-07)
 - [ ] PR #8 병합
 - [ ] `.github/**`의 주인 정하기(AGENTS.md 2절 목록에 없음). 정하면 `contract:` PR로 AGENTS.md에 적는다
-- [ ] 자동 리뷰 첫 실행 확인: 다음 `claude/*` 또는 `codex/*` PR에 상대의 리뷰가 붙는지
+- [ ] 자동 리뷰 첫 실행 확인: Claude 쪽은 #11에서, Codex 쪽은 #12(시험)에서 리뷰가 붙음. 새 구조(`workflow_run`)로는 이 PR(#9)에서 처음 확인
 - [ ] 3D 스캐너 기종과 출력 형식
 
 ### Claude
