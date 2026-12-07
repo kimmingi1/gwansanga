@@ -75,6 +75,7 @@
   }
   let updateDev = null;
   host.onChange(render);
+  let startupError = null;
   if (sample || camera) {
     const showLine = (line) => { $("[data-testid=speech]").textContent = line; };
     try {
@@ -84,12 +85,11 @@
         : undefined;
       await mountExhibitSession(host, bus, showLine, { capture });
     } catch (error) {
-      showLine("체험을 불러오지 못했습니다. 페이지를 새로고침해 주세요.");
+      startupError = "체험을 불러오지 못했습니다. 페이지를 새로고침해 주세요.";
       console.error(error);
-      throw error;
     }
   }
-  if (camera) {
+  if (camera && !startupError) {
     $("#portrait-placeholder").textContent = "분석 창을 옆에 띄운 뒤 웹캠 촬영을 시작하세요.";
     $(".controls").hidden = false;
     $("#start").onclick = () => {
@@ -101,6 +101,7 @@
   }
   if (isDev()) updateDev = mountDev(document.body, (event, data) => host.apply(event, data));
   render(host.snapshot);
+  if (startupError) $("[data-testid=speech]").textContent = startupError;
 
   // 다른 창(분석 화면)이 보낸 말을 받는다.
   bus.on((msg) => {
