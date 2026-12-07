@@ -1,0 +1,62 @@
+// 한 사람을 여러 번 연달아 찍은 결과를 정리한다(KNOWN_ISSUES 1, 진짜 재촬영 기록 모으기).
+// tests/camera-runner.test.html의 "연속 촬영"이 쓰고, node 시험(tests/camera-runner.test.mjs)도 쓴다.
+// 사진이나 영상은 받지 않는다. 받는 것은 풀이에서 나온 이름과 판정뿐이다.
+
+/**
+ * 한 번 찍은 것을 정리할 모양으로. finished는 runCamera의 { outcome, measurement }, reading은 engine.read(),
+ * utterance는 engine.answer(reading, "character").
+ * 모든 부위의 판정(dir)과 z를 남긴다: 한 번 근거로 나온 부위가 다른 때에는 어떻게 판정됐는지 보려고.
+ */
+export function runOf({ outcome, measurement }, reading, utterance) {
+  return {
+    outcome,
+    quality: Math.round(measurement.quality.score * 100) / 100,
+    stability: Math.round(measurement.quality.stability * 100) / 100,
+    seconds: Math.round(measurement.durationMs / 100) / 10,
+    headline: reading.headline,
+    evidence: [...utterance.evidence].sort(),
+    names: Object.fromEntries(utterance.evidence.map((id) => [id, reading.parts.find((x) => x.id === id)?.name ?? id])),
+    parts: Object.fromEntries(reading.parts.map((x) => [x.id, { dir: x.dir, z: Math.round(x.z * 100) / 100 }])),
+  };
+}
+
+const pairs = (n) => (n * (n - 1)) / 2;
+/** 두 번씩 짝지었을 때 같은 짝의 몫(%). 한 번뿐이면 null. */
+function sameRate(keys) {
+  if (keys.length < 2) return null;
+  let same = 0;
+  for (let i = 0; i < keys.length; i += 1) for (let j = i + 1; j < keys.length; j += 1) if (keys[i] === keys[j]) same += 1;
+  return Math.round((1000 * same) / pairs(keys.length)) / 10;
+}
+const mostOf = (keys) => {
+  const count = new Map();
+  for (const k of keys) count.set(k, (count.get(k) ?? 0) + 1);
+  const [value, times] = [...count].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+  return { value, times };
+};
+
+/**
+ * 여러 번 찍은 것의 요약.
+ *  headline / evidence   가장 흔한 것과 그 횟수, 두 번씩 짝지었을 때 같은 몫(%)
+ *  parts                 한 번이라도 근거로 나온 부위마다: 근거로 나온 횟수(named), 매번의 판정(high, low,
+ *                        middle; 근거로 안 나온 때도)과 z. opposite: 같은 부위가 high와 low로 갈렸는가(틀리게 말함)
+ */
+export function summarize(runs) {
+  const headlines = runs.map((r) => r.headline);
+  const evidences = runs.map((r) => r.evidence.join(","));
+  const ids = [...new Set(runs.flatMap((r) => r.evidence))];
+  const parts = ids.map((id) => {
+    const seen = runs.map((r) => r.parts[id] ?? null);
+    const dirs = seen.map((x) => x?.dir ?? "-");
+    const name = runs.map((r) => r.names[id]).find(Boolean) ?? id;
+    return { id, name, named: runs.filter((r) => r.evidence.includes(id)).length, dirs: dirs.join(" "), z: seen.map((x) => (x ? x.z : "-")).join(" "), opposite: dirs.includes("high") && dirs.includes("low") };
+  }).sort((a, b) => b.named - a.named);
+  return {
+    runs: runs.length,
+    headline: { ...mostOf(headlines), sameRate: sameRate(headlines) },
+    evidence: { ...mostOf(evidences), sameRate: sameRate(evidences) },
+    opposite: parts.filter((p) => p.opposite).map((p) => p.id),
+    meanQuality: runs.length ? Math.round((100 * runs.reduce((a, r) => a + r.quality, 0)) / runs.length) / 100 : null,
+    parts,
+  };
+}

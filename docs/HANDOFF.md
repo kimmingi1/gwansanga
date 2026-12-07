@@ -11,6 +11,7 @@
 | 두 화면 뼈대(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 카메라, 마이크, 실제 풀이는 아직 연결 안 됨 |
 | 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, `main`에 병합됨). 이 저장소 경로로 고쳤고 시험이 돈다 |
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
+| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦. 브라우저에서 모델이 읽히고(GPU) 얼굴 없는 화면은 `dark`/`none`으로 알린다. 진짜 얼굴 촬영은 아직 못 해 봄 |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
 | 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
 | 3D 스캐너 | 장비 미정. 엔진에 들어올 자리(`addValues`, `source: "scanner"`)만 있음 |
@@ -105,7 +106,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 
 - `src/engine/**` 전체(Claude 소유). 엔진은 `src/engine/api.js`로만 부른다. 고쳐야 할 것이 있으면 PR 설명이나 이슈로 부탁한다.
   - 특히 판정과 풀이를 정하는 `calibration.js`, `parts.json`, `facets.js`, `story.js`, `talk/spoken.js`
-- `tests/legacy/**`, `tools/**`, `docs/MIGRATION.md`, `docs/KNOWN_ISSUES.md`
+- `tests/legacy/**`, `tests/camera-runner.test.*`, `tools/**`, `docs/MIGRATION.md`, `docs/KNOWN_ISSUES.md`
 
 ### 누구도 고치지 않는 것
 
@@ -134,14 +135,17 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] `parts.json` 원문 모음(출처) 팀원에게 받기
 - [ ] 이 저장소의 코드 라이선스 정하기(DECISIONS 10)
 - [ ] DECISIONS 1(캐릭터), 2(움직임 방식), 4(음성 엔진), 6(모니터), 7(개인정보) 정하기
+- [ ] 진짜 얼굴로 카메라 실행기 시험: 저장소 맨 위를 정적 서버로 띄우고 `tests/camera-runner.test.html`에서 "촬영 시작". 정면, 양옆을 보면 `done`과 풀이가 나와야 한다
+- [ ] 연속 촬영 기록 모으기: 팀원 몇 명이 `tests/camera-runner.test.html`의 "연속 촬영"으로 한 사람당 5번씩 찍고 "결과 복사"한 것을 Claude에게 넘긴다(사진 없이 풀이 이름과 판정만 담긴다). KNOWN_ISSUES 1을 고칠 근거
 - [ ] 3D 스캐너 기종과 출력 형식
 - [ ] 옛 측정 데이터(약 70명) 내보내기 받기(기준값 재계산용)
 
 ### Claude
 
-- [ ] 카메라 실행기: MediaPipe를 돌려 `FaceFrame`을 만드는 브라우저 모듈(`src/engine/camera-runner.js` 예정). 지금은 `talk/capture-room.js`에 화면 코드와 섞여 있다. 만들면 Codex는 화면에서 이것만 부른다
+- [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로는 아직 못 돌려 봄(아래 사람 몫)
+- [ ] 웃는 얼굴 비교(`PoseCompare`): 중간전시 촬영은 정면 뒤에 웃는 얼굴을 따로 찍어 비교 값을 더했다. 카메라 실행기는 아직 안 한다. 그 값을 쓰는 풀이가 있는지 보고 정한다
 - [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
-- [ ] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 경계 근처 부위는 첫 말에 쓰지 않기
+- [ ] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 시뮬레이션으로는 틀리게 말하기보다 먼저 말하는 부위가 바뀐다. 연속 촬영 기록이 모이면 `REPEAT`와 첫 문장 고르기를 다시 정한다(`tools/stability.mjs`로 고치기 전과 뒤를 견준다)
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
 - [ ] 기준값 재계산(데이터를 받으면, KNOWN_ISSUES 4). `engine.test.html`의 알려진 실패 2개도 이때
 - [ ] 3D 스캐너 연동(기종이 정해지면)
@@ -157,5 +161,6 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
 - [ ] `sync.e2e.mjs`를 Playwright가 있는 곳에서 한 번 돌려 보기(아직 아무도 못 돌림)
 - [ ] 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경(`contract:` PR)
-- [ ] 촬영 안내 대사: `FrameReport.reason`과 `nextZone`을 관상가의 말과 몸짓으로
+- [ ] host: 측정 단계에서 `runCamera({ engine, video, onFrame })`, 화면 시간 제한에는 `run.cut()`, 손님이 떠나면 `run.stop()`(CONTRACT.md 2절 "카메라 실행기")
+- [ ] 촬영 안내 대사: `onFrame`의 `report.reason`, `report.nextZone`, `face`를 관상가의 말과 몸짓으로
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
