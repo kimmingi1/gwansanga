@@ -1,6 +1,6 @@
 # 작업 인수인계
 
-마지막으로 고친 날: 2026-12-06 (Claude). 다음 사람이 이 문서 하나로 지금 상태를 알 수 있게 쓴다. 상태가 바뀌면 같은 PR에서 이 문서도 고친다.
+마지막으로 고친 날: 2026-12-07 (Claude). 다음 사람이 이 문서 하나로 지금 상태를 알 수 있게 쓴다. 상태가 바뀌면 같은 PR에서 이 문서도 고친다.
 
 규칙(역할, 브랜치, PR)은 [`AGENTS.md`](../AGENTS.md), 공통 인터페이스와 규격은 [`docs/CONTRACT.md`](CONTRACT.md).
 
@@ -11,16 +11,26 @@
 | 두 화면 뼈대(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 카메라, 마이크, 실제 풀이는 아직 연결 안 됨 |
 | 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, `main`에 병합됨). 이 저장소 경로로 고쳤고 시험이 돈다 |
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
-| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦. 브라우저에서 모델이 읽히고(GPU) 얼굴 없는 화면은 `dark`/`none`으로 알린다. 진짜 얼굴 촬영은 아직 못 해 봄 |
+| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음) |
+| 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
+| 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
+| PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review.yml`) | 켜짐(PR #7, 사람이 API 키와 `AGENT_PR_REVIEW` 설정). `main`으로 가는 `claude/*` PR은 Codex가, `codex/*` PR은 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 기준 브랜치만 바꾸면 돌지 않는다. 아직 한 번도 돌지 않아 실제 동작은 확인 전 |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
 | 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
 | 3D 스캐너 | 장비 미정. 엔진에 들어올 자리(`addValues`, `source: "scanner"`)만 있음 |
 
 ## 2. 브랜치와 PR
 
-지금은 열린 PR이 없고, 새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
+새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
 
-병합된 것 (2026-12-06):
+열린 것 (2026-12-07):
+
+| PR | 브랜치 | 내용 |
+|---|---|---|
+| #8 | `claude/reading-stability` | 눈꼬리 `REPEAT` 0.25 → 0.85, 실제 재촬영 기록 분석(`tools/real-repeats.mjs`), KNOWN_ISSUES 1 |
+| 이 PR | `claude/handoff-camera-done` | 이 문서 갱신 |
+
+병합된 것:
 
 | PR | 브랜치 | 내용 |
 |---|---|---|
@@ -28,6 +38,9 @@
 | #2 | `claude/engine-contract` | 공통 인터페이스, 규격, 협업 규칙(AGENTS.md 5절 소통 포함), 이 문서 |
 | #3 | `codex/contract-browser-integration` | 브라우저 시험 서버를 저장소 맨 위 기준으로, 샘플 엔진 답이 분석 창에 계약대로 가는지 시험 |
 | #4 | `claude/engine-contract` → `main` | #2, #3을 `main`으로 옮김(아래) |
+| #5 | `claude/handoff-after-merge` | 병합 뒤 상태로 이 문서와 CLAUDE.md 갱신 |
+| #6 | `claude/camera-runner` | 카메라 실행기, 카메라 시험 페이지(연속 촬영 포함), `dark` 판정, 휴대폰 세로 화면, 흉내 계산 도구 |
+| #7 | `codex/automatic-pr-review` | PR 교차 자동 리뷰 워크플로 |
 
 **겹쳐 쌓은 PR 병합 주의.** #2는 #1 위에, #3은 #2 위에 쌓여 있었다. #1을 병합해도 GitHub가 #2의 기준을 `main`으로 바꾸지 않아서(기준 브랜치를 지우지 않으면 바뀌지 않는다) #2, #3이 중간 브랜치에 병합됐고, #4로 다시 `main`에 옮겼다. 앞으로 PR을 겹쳐 쌓으면, 앞 PR을 병합한 뒤 다음 PR의 기준을 `main`으로 바꾸고(제목 옆 Edit) 병합한다.
 
@@ -51,6 +64,8 @@
 ## 4. 프로젝트 구조
 
 ```
+.github/workflows/   PR 교차 자동 리뷰                              (AGENTS.md 2절 목록에 아직 없음, 사람이 정함)
+.nojekyll            GitHub Pages가 파일을 그대로 내보내게          Claude
 AGENTS.md            AI 협업 규칙(역할, 파일 소유, 브랜치)        공유
 CLAUDE.md            Claude용 (AGENTS.md를 불러옴)                 공유
 README.md                                                          공유
@@ -81,8 +96,13 @@ src/
   voice/README.md    (자리만)                                       Codex
 tests/
   flow.test.mjs sync.e2e.mjs contract.test.mjs                     공유
+  camera-runner.test.mjs     카메라 실행기 시험(node)                Claude
+  camera-runner.test.html    카메라 시험 페이지(진짜 얼굴, 연속 촬영)  Claude
   legacy/            옛 엔진 시험                                   Claude
 tools/               가져오기 스크립트, legacy/ 문구·기준값 도구      Claude
+  stability.mjs      재촬영 흉내 계산                               Claude
+  repeat-summary.mjs 연속 촬영 요약(시험 페이지가 씀)               Claude
+  real-repeats.mjs   전시 기록 CSV로 재촬영 안정성 재기(PR #8)       Claude
 ```
 
 ## 5. 파일 소유 (Codex가 고쳐도 되는 것과 안 되는 것)
@@ -135,19 +155,24 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] `parts.json` 원문 모음(출처) 팀원에게 받기
 - [ ] 이 저장소의 코드 라이선스 정하기(DECISIONS 10)
 - [ ] DECISIONS 1(캐릭터), 2(움직임 방식), 4(음성 엔진), 6(모니터), 7(개인정보) 정하기
-- [ ] 진짜 얼굴로 카메라 실행기 시험: 저장소 맨 위를 정적 서버로 띄우고 `tests/camera-runner.test.html`에서 "촬영 시작". 정면, 양옆을 보면 `done`과 풀이가 나와야 한다
-- [ ] 연속 촬영 기록 모으기: 팀원 몇 명이 `tests/camera-runner.test.html`의 "연속 촬영"으로 한 사람당 5번씩 찍고 "결과 복사"한 것을 Claude에게 넘긴다(사진 없이 풀이 이름과 판정만 담긴다). KNOWN_ISSUES 1을 고칠 근거
+- [x] 진짜 얼굴로 카메라 실행기 시험(2026-12-06)
+- [x] 연속 촬영 기록 첫 모음: 5명 × 5번(2026-12-06). 더 모이면 계속 Claude에게 넘긴다(시험 페이지 주소는 1절)
+- [x] 옛 측정 데이터 내보내기 받음(CSV 149건, 2026-12-06). 저장소에는 넣지 않고 사람의 컴퓨터에 둔다(DECISIONS 7)
+- [x] PR #6, #7 병합, Pages를 `main`으로 옮김(2026-12-07)
+- [ ] PR #8 병합
+- [ ] `.github/**`의 주인 정하기(AGENTS.md 2절 목록에 없음). 정하면 `contract:` PR로 AGENTS.md에 적는다
+- [ ] 자동 리뷰 첫 실행 확인: 다음 `claude/*` 또는 `codex/*` PR에 상대의 리뷰가 붙는지
 - [ ] 3D 스캐너 기종과 출력 형식
-- [ ] 옛 측정 데이터(약 70명) 내보내기 받기(기준값 재계산용)
 
 ### Claude
 
-- [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로는 아직 못 돌려 봄(아래 사람 몫)
+- [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로 확인함(PR #6)
 - [ ] 웃는 얼굴 비교(`PoseCompare`): 중간전시 촬영은 정면 뒤에 웃는 얼굴을 따로 찍어 비교 값을 더했다. 카메라 실행기는 아직 안 한다. 그 값을 쓰는 풀이가 있는지 보고 정한다
 - [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
-- [ ] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 시뮬레이션으로는 틀리게 말하기보다 먼저 말하는 부위가 바뀐다. 연속 촬영 기록이 모이면 `REPEAT`와 첫 문장 고르기를 다시 정한다(`tools/stability.mjs`로 고치기 전과 뒤를 견준다)
+- [x] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 실제 기록으로도 틀리게 말하기보다 먼저 말하는 부위(주로 두 번째)가 바뀐다. 눈꼬리 `REPEAT`만 고치고 첫 문장 고르기는 그대로(사람이 정함, PR #8). 연속 촬영 기록이 더 오면 `tools/real-repeats.mjs`와 함께 다시 본다. 반대로 말한 한 건(얼굴 폭이 다르게 잡힌 것으로 보임)이 또 나오면 측정 쪽을 본다
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
-- [ ] 기준값 재계산(데이터를 받으면, KNOWN_ISSUES 4). `engine.test.html`의 알려진 실패 2개도 이때
+- [ ] 기준값 재계산(KNOWN_ISSUES 4). 데이터는 받았지만 140건은 이미 반영돼 있고 새 기록은 9건뿐이라 미룸. 전시 기록이 더 쌓이면 한다. `engine.test.html`의 알려진 실패 2개도 이때
+- [ ] Codex가 두 화면 데모에 쓸 샘플 얼굴(값 묶음)을 부탁하면 만들기
 - [ ] 3D 스캐너 연동(기종이 정해지면)
 - [ ] 측정 확인 화면: 관객이 듣는 풀이 경로를 그대로 보여 주기(KNOWN_ISSUES 5). 화면 꾸밈은 Codex와 나눔
 
@@ -157,6 +182,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 음성 인식 → 다섯 주제 중 하나 고르기(`questionAsked`, `data.topic`)
 - [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
 - [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus`, `sync` 메시지로 그리기, 다 그리면 `rendered` 보내기, `sample.js` 지우기
+  - 2026-12-06 Codex가 다음 일로 잡음: 샘플 데이터로 두 화면이 같은 풀이와 근거를 보이는 데모. 풀이 문장과 근거는 손으로 쓴 `sample.js`가 아니라 엔진에서 받는다(`startMeasurement({ source: "sample" })` → `addValues`, `tests/sync.e2e.mjs`에 같은 길이 있음). PR #6 댓글에서 Claude가 부탁함
 - [ ] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, `answer.end`의 `outcome`과 상관없이 `answerDone`
 - [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
 - [ ] `sync.e2e.mjs`를 Playwright가 있는 곳에서 한 번 돌려 보기(아직 아무도 못 돌림)
