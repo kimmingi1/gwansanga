@@ -26,7 +26,7 @@ jobs:
       contents: read
     outputs:
       codex: ${{ steps.codex.outputs.final-message }}
-      claude: ${{ steps.claude.outputs.structured_output }}
+      claude: ${{ steps.claude_text.outputs.result }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -78,8 +78,23 @@ jobs:
           claude_args: >-
             --max-turns 8
             --tools ""
-            --json-schema '{"type":"object","properties":{"review":{"type":"string"}},"required":["review"],"additionalProperties":false}'
           prompt_file: ${{ runner.temp }}/claude-review-prompt.txt
+
+      - name: Extract Claude review text
+        id: claude_text
+        if: startsWith(github.head_ref, 'codex/')
+        uses: actions/github-script@v7
+        env:
+          CLAUDE_EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        with:
+          result-encoding: string
+          script: |
+            const events = JSON.parse(require('fs').readFileSync(process.env.CLAUDE_EXECUTION_FILE, 'utf8'));
+            const result = events.findLast(event => event.type === 'result');
+            if (result?.is_error || typeof result?.result !== 'string' || !result.result.trim()) {
+              throw new Error('Claude did not return a review.');
+            }
+            return result.result;
 
   publish:
     needs: review
@@ -98,7 +113,7 @@ jobs:
             const codex = pr.head.ref.startsWith('claude/');
             const review = codex
               ? process.env.CODEX_REVIEW
-              : JSON.parse(process.env.CLAUDE_REVIEW || '{}').review;
+              : process.env.CLAUDE_REVIEW;
             if (!review?.trim()) throw new Error('Reviewer returned no review.');
             const args = { ...context.repo, pull_number: pr.number };
             const { data: current } = await github.rest.pulls.get(args);
