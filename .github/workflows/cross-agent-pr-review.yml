@@ -19,7 +19,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login == github.repository_owner &&
       github.actor == github.repository_owner &&
-      (startsWith(github.head_ref, 'claude/') || startsWith(github.head_ref, 'codex/'))
+      (startsWith(github.head_ref, 'codex/openai-review-smoke') || startsWith(github.head_ref, 'codex/fix-review-trigger'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -45,7 +45,7 @@ jobs:
 
       - name: Review Claude's changes with Codex
         id: codex
-        if: startsWith(github.head_ref, 'claude/')
+        if: startsWith(github.head_ref, 'codex/openai-review-smoke')
         uses: openai/codex-action@v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -57,7 +57,7 @@ jobs:
             Return only the review body. State that tests were not run.
 
       - name: Prepare Claude review input
-        if: startsWith(github.head_ref, 'codex/')
+        if: startsWith(github.head_ref, 'codex/fix-review-trigger')
         run: |
           {
             echo 'Review this PR in Korean. Return actionable findings with paths and lines, or say no findings.'
@@ -71,7 +71,7 @@ jobs:
 
       - name: Review Codex's changes with Claude
         id: claude
-        if: startsWith(github.head_ref, 'codex/')
+        if: startsWith(github.head_ref, 'codex/fix-review-trigger')
         uses: anthropics/claude-code-base-action@eb46baa7165a843aa3eb40530663aedd331228c7
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -83,7 +83,7 @@ jobs:
 
       - name: Extract Claude review text
         id: claude_text
-        if: startsWith(github.head_ref, 'codex/')
+        if: startsWith(github.head_ref, 'codex/fix-review-trigger')
         uses: actions/github-script@v7
         env:
           CLAUDE_EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
@@ -111,7 +111,7 @@ jobs:
         with:
           script: |
             const pr = context.payload.pull_request;
-            const codex = pr.head.ref.startsWith('claude/');
+            const codex = pr.head.ref.startsWith('codex/openai-review-smoke');
             const review = codex
               ? process.env.CODEX_REVIEW
               : process.env.CLAUDE_REVIEW;
