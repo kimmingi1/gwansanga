@@ -13,7 +13,7 @@
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
 | 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음) |
 | 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
-| 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8에서 바꿈, 아직 `main`에는 없음) |
+| 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
 | PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). 같은 저장소 브랜치에서 저장소 주인 계정(kimmingi1)이 `main`으로 연 PR 중 `claude/*`는 Codex가, `codex/*`는 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 다른 계정이 연 PR, fork에서 온 PR, 초안 PR, 다른 이름의 브랜치는 검토하지 않는다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
 | 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
@@ -23,12 +23,7 @@
 
 새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
 
-열린 것 (2026-12-07):
-
-| PR | 브랜치 | 내용 |
-|---|---|---|
-| #8 | `claude/reading-stability` | 눈꼬리 `REPEAT` 0.25 → 0.85, 실제 재촬영 기록 분석(`tools/real-repeats.mjs`), KNOWN_ISSUES 1 |
-| 이 PR | `claude/handoff-camera-done` | 이 문서 갱신 |
+열린 것 (2026-12-07): 이 문서를 고치는 PR(`claude/handoff-posecompare`)뿐.
 
 병합된 것:
 
@@ -41,6 +36,8 @@
 | #5 | `claude/handoff-after-merge` | 병합 뒤 상태로 이 문서와 CLAUDE.md 갱신 |
 | #6 | `claude/camera-runner` | 카메라 실행기, 카메라 시험 페이지(연속 촬영 포함), `dark` 판정, 휴대폰 세로 화면, 흉내 계산 도구 |
 | #7 | `codex/automatic-pr-review` | PR 교차 자동 리뷰 워크플로 |
+| #8 | `claude/reading-stability` | 눈꼬리 `REPEAT` 0.25 → 0.85, 실제 재촬영 기록 분석(`tools/real-repeats.mjs`), KNOWN_ISSUES 1 |
+| #9 | `claude/handoff-camera-done` | 이 문서를 카메라 실행기와 재촬영 분석 뒤 상태로 |
 | #11 | `codex/fix-review-trigger` | 교차 리뷰를 신호(`pull_request`)와 리뷰(`workflow_run`)로 나눔(GitHub가 공개 저장소의 `pull_request_target`을 막아서, 이슈 #10) |
 
 **겹쳐 쌓은 PR 병합 주의.** #2는 #1 위에, #3은 #2 위에 쌓여 있었다. #1을 병합해도 GitHub가 #2의 기준을 `main`으로 바꾸지 않아서(기준 브랜치를 지우지 않으면 바뀌지 않는다) #2, #3이 중간 브랜치에 병합됐고, #4로 다시 `main`에 옮겼다. 앞으로 PR을 겹쳐 쌓으면, 앞 PR을 병합한 뒤 다음 PR의 기준을 `main`으로 바꾸고(제목 옆 Edit) 병합한다.
@@ -160,15 +157,15 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] 연속 촬영 기록 첫 모음: 5명 × 5번(2026-12-06). 더 모이면 계속 Claude에게 넘긴다(시험 페이지 주소는 1절)
 - [x] 옛 측정 데이터 내보내기 받음(CSV 149건, 2026-12-06). 저장소에는 넣지 않고 사람의 컴퓨터에 둔다(DECISIONS 7)
 - [x] PR #6, #7 병합, Pages를 `main`으로 옮김(2026-12-07)
-- [ ] PR #8 병합
+- [x] PR #8, #9, #11 병합(2026-12-07)
 - [ ] `.github/**`의 주인 정하기(AGENTS.md 2절 목록에 없음). 정하면 `contract:` PR로 AGENTS.md에 적는다
-- [ ] 자동 리뷰 첫 실행 확인: Claude 쪽은 #11에서, Codex 쪽은 #12(시험)에서 리뷰가 붙음. 새 구조(`workflow_run`)로는 이 PR(#9)에서 처음 확인
+- [x] 자동 리뷰 첫 실행 확인: Claude 쪽은 #11, Codex 쪽은 #12(시험)와 새 구조(`workflow_run`)로 #9에서 리뷰가 붙음(2026-12-07)
 - [ ] 3D 스캐너 기종과 출력 형식
 
 ### Claude
 
 - [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로 확인함(PR #6)
-- [ ] 웃는 얼굴 비교(`PoseCompare`): 중간전시 촬영은 정면 뒤에 웃는 얼굴을 따로 찍어 비교 값을 더했다. 카메라 실행기는 아직 안 한다. 그 값을 쓰는 풀이가 있는지 보고 정한다
+- [x] 웃는 얼굴 비교(`PoseCompare`): **넣지 않는다**(2026-12-07, 사람이 정함). 중간전시 기록 108건으로 웃는 얼굴 값(`smileLift`, `smileWiden`)과 턱 힘주기 값을 넣고 뺐을 때 첫 문장과 다섯 주제의 답이 한 건도 바뀌지 않았다. 그 값을 쓰는 문장(`extras.js`)은 옛 카드 풀이에만 이어져 있고 관상가의 답(`Utterance`)에는 닿지 않는다. 촬영이 몇 초 짧아지고 안내 단계가 하나 준다. 코드(`capture.js`의 `PoseCompare`)는 남겨 둔다. 관상가 말투로 다시 쓰면서 "웃을 때 인상" 같은 말을 넣고 싶으면 그때 붙인다. 참고: 실제 기록의 `smileLift`는 평균 4.2, 편차 2.1로 어림 기준(`POSED_CALIBRATION` 4.0, 2.0)과 거의 같다
 - [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
 - [x] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 실제 기록으로도 틀리게 말하기보다 먼저 말하는 부위(주로 두 번째)가 바뀐다. 눈꼬리 `REPEAT`만 고치고 첫 문장 고르기는 그대로(사람이 정함, PR #8). 연속 촬영 기록이 더 오면 `tools/real-repeats.mjs`와 함께 다시 본다. 반대로 말한 한 건(얼굴 폭이 다르게 잡힌 것으로 보임)이 또 나오면 측정 쪽을 본다
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
