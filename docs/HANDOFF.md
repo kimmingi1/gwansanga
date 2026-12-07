@@ -13,8 +13,8 @@
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
 | 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음) |
 | 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
-| 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
-| PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). `main`으로 가는 `claude/*` PR은 Codex가, `codex/*` PR은 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
+| 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8에서 바꿈, 아직 `main`에는 없음) |
+| PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). 같은 저장소 브랜치에서 저장소 주인 계정(kimmingi1)이 `main`으로 연 PR 중 `claude/*`는 Codex가, `codex/*`는 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 다른 계정이 연 PR, fork에서 온 PR, 초안 PR, 다른 이름의 브랜치는 검토하지 않는다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
 | 실사 관상가, 립싱크, 음성 대화 | 없음(Codex 몫, 별도 브랜치) |
 | 3D 스캐너 | 장비 미정. 엔진에 들어올 자리(`addValues`, `source: "scanner"`)만 있음 |
