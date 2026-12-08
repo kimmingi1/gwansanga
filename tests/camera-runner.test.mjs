@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEngine, loadPartsContent } from "../src/engine/api.js";
-import { runCamera, STRICT } from "../src/engine/camera-runner.js";
+import { runCamera, STRICT, videoFrames } from "../src/engine/camera-runner.js";
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
@@ -175,6 +175,25 @@ test("판독이 동기로 오래 걸려 타이머가 못 돌아도, 마감 뒤�
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: busy, openStream: fakeCamera().open, nextFrame: () => Promise.resolve(), timeLimitMs: 20, onFrame: () => { counted += 1; } });
   assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
   assert.equal(counted, 1);
+});
+
+test("videoFrames: 새 장면이 안 와도 촬영이 끝나면(cancelled) 화면 갱신마다 헛돌지 않는다", async () => {
+  let ticks = 0;
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (f) => { ticks += 1; return setTimeout(f, 1); };
+  try {
+    let done = false;
+    const video = { currentTime: 5, readyState: 4 }; // requestVideoFrameCallback이 없고 장면이 멈춤
+    const next = videoFrames(video, () => done);
+    await next(); // 첫 장면
+    const waiting = next();
+    await new Promise((r) => setTimeout(r, 20));
+    done = true;
+    await waiting;
+    const after = ticks;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(ticks, after);
+  } finally { globalThis.requestAnimationFrame = raf; }
 });
 
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {

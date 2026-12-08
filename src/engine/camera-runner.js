@@ -115,13 +115,16 @@ function faceOf(landmarks, width, height) {
  * 다음 카메라 장면까지 기다린다. 화면 갱신(requestAnimationFrame, 60~120Hz)마다 재면 카메라(보통 30fps)의 같은
  * 장면을 두세 번 세어, 프레임 수로 정한 한도(capture.js zoneTimeoutFrames, maxFrames)에 너무 일찍 닿는다
  * (2026-12-06 진짜 얼굴 시험: 6.5초에 397장, 오른쪽을 보기 전에 끝남). 새 장면이 나올 때만 깨어나게 한다.
+ * cancelled()가 참이 되면 기다리기를 그만둔다(촬영이 끝난 뒤 화면 갱신마다 헛돌지 않게).
  */
-export function videoFrames(video) {
-  if (typeof video?.requestVideoFrameCallback === "function") return () => new Promise((r) => video.requestVideoFrameCallback(() => r()));
+export function videoFrames(video, cancelled = () => false) {
+  if (typeof video?.requestVideoFrameCallback === "function") {
+    return () => new Promise((r) => { if (cancelled()) r(); else video.requestVideoFrameCallback(() => r()); });
+  }
   let last = -1;
   const tick = () => new Promise((r) => requestAnimationFrame(r));
   return async () => { // requestVideoFrameCallback이 없는 브라우저: 영상 시각이 바뀔 때까지 기다린다
-    do await tick(); while (video.currentTime === last && video.readyState >= 2);
+    do await tick(); while (!cancelled() && video.currentTime === last && video.readyState >= 2);
     last = video.currentTime;
   };
 }
@@ -197,7 +200,7 @@ export function runCamera({
       video.srcObject = stream;
       await video.play?.();
       const frames = reader ?? createFrameReader(video);
-      const next = nextFrame ?? videoFrames(video);
+      const next = nextFrame ?? videoFrames(video, () => stopped);
       while (!stopped) {
         if (cutting) return end("cut");
         await new Promise((r) => { wake = r; next().then(r, r); });
