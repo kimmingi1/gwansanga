@@ -118,17 +118,27 @@ function pick(read, fields, count, used) {
 // 말투(2026-12-08, Claude, 팀 검토용): 무당 할머니가 손님에게 하는 반말. 따뜻하게, 단정하지 않게:
 // 옛 말투에서 "~수 있어요"였던 것은 "~수 있겠구먼", "~수도 있겠어"로 가능성을 그대로 둔다. 명령("~거라")은 쓰지 않는다. 캐릭터가 바뀌면 이 표만 바꾼다(DECISIONS 1).
 export const FRAMES = {
+  // the first subject names the parts first and what was read from them, and only then the sentence
+  // that gathers them (2026-12-08, KNOWN_ISSUES 1): the visitor hears what was measured before what it
+  // means, and the analysis screen lights the part from the first line on
+  look: [() => "어디 보자.", () => "가만 있어 봐.", () => "허허, 어디.", () => "내 한번 보자고."],
+  from: [
+    (part, word) => `${part}에서는 ${josa(word, "이", "가")} 읽히지.`,
+    (part, word) => `${josa(part, "을", "를")} 보니 ${josa(word, "이", "가")} 보이는구먼.`,
+    (part, word) => `${part}에는 ${josa(word, "이", "가")} 나와 있어.`,
+  ],
   self: [
+    (who, x) => `다 모아 보면, ${who}님은 ${x} 사람으로 보이는구먼.`,
+    (who, x) => `그래, 내 보기엔 ${who}님은 ${x} 사람 같아.`,
+    (who, x) => `그렇게 보면 ${who}님은 ${x} 사람으로 읽히는구먼.`,
+    (who, x) => `한데 모으면 ${who}님은 ${x} 사람처럼 보이네.`,
+  ],
+  // a face with nothing standing out has no parts to name first: the sentence opens the answer
+  selfPlain: [
     (who, x) => `어디 보자, ${who}님은 ${x} 사람으로 보이는구먼.`,
     (who, x) => `내 보기엔 ${who}님은 ${x} 사람 같아.`,
     (who, x) => `허허, ${who}님은 ${x} 사람으로 읽히는구먼.`,
     (who, x) => `가만 보니 ${who}님은 ${x} 사람처럼 보이네.`,
-  ],
-  // under the first sentence, which has already said the word: where it was read, then what else
-  from: [
-    (word, part) => `${josa(word, "은", "는")} ${part}에서 읽었지.`,
-    (word, part) => `${josa(word, "은", "는")} ${part}에 나와 있어.`,
-    (word, part) => `${josa(word, "은", "는")} ${josa(part, "을", "를")} 보고 한 말이야.`,
   ],
   too: [
     (a) => `${a}도 같이 느껴질 수 있겠구먼.`,
@@ -358,8 +368,8 @@ export function answer(reading, topic, who, random = Math.random) {
     return low ? [...plus, low] : plus;
   };
   if (topic === "self") {
-    lines.push(frame("self", who, mark(reading.who)));
-    // the two words of that sentence are explained one by one, so that saying them again is the reason
+    // each part of the first sentence with the word read from it, in the sentence's order; then the
+    // sentence itself, so that it gathers what was just said instead of being explained afterwards
     for (const { name, word } of reading.said) {
       const part = reading.reasons.find((r) => r.name === name);
       if (!part) continue;
@@ -367,9 +377,13 @@ export function answer(reading, topic, who, random = Math.random) {
       const other = part.facets.traits.find((t) => !used.has(t));
       if (other) used.add(other);
       const bare = mark(name.replace(/^(?:살짝|꽤) /, ""));
-      lines.push(other ? `${frame("from", mark(word), bare)} ${frame("too", mark(other))}` : frame("from", mark(word), bare));
+      lines.push(other ? `${frame("from", bare, mark(word))} ${frame("too", mark(other))}` : frame("from", bare, mark(word)));
     }
-    const explained = lines.length - 1;
+    const explained = lines.length;
+    if (explained) {
+      lines[0] = `${frame("look")} ${lines[0]}`;
+      lines.push(frame("self", who, mark(reading.who)));
+    } else lines.push(frame("selfPlain", who, mark(reading.who)));
     // fewer than two (a face with little standing out): other parts are told the usual way
     if (explained < 2) pick(reading.reasons.filter((r) => !reading.said.some((s) => s.name === r.name)), ["traits"], 2 - explained, used)
       .forEach((p, i) => lines.push(told(p, i + explained, ["one", "two"])));
