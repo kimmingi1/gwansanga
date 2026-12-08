@@ -1,6 +1,7 @@
 import { StableCapture, relaxer, tierOptions, RELAX, troubleVoice, VOICE, centreSquare, fromSquare, easedFace } from "../../src/engine/capture.js";
 import { BOND, INSTEAD, bondOf } from "../../src/engine/talk/bond.js";
 import { FACES } from "../../src/engine/talk/faces.js";
+import { leadWeightOf, weightOf } from "../../src/engine/talk/lead.js";
 import { FACETS, VARIANTS, OPPOSITES } from "../../src/engine/facets.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -118,18 +119,34 @@ test("the first sentence comes from the two parts that stand out and keeps its o
   assert.match(a.headline, /(과|와) .+(이|가) 돋보이는 사람$/);
   assert.equal(profileOf(a).headline, a.headline);
   const said = answer(a, "self", "가");
-  assert.ok(said.lines[0].includes(`⟦${a.who}⟧`));
   assert.equal(said.memo[0], a.headline);
   assert.deepEqual(a.reasons.slice(0, 2).map((p) => p.part).length, 2);
   assert.ok(a.reasons.slice(0, 2).every((p) => a.who.includes(p.facets.traits[0])));
-  // each word of the sentence is then explained by the part it came from, in the same order
+  // each part is named first, with the word read from it, in the sentence's order; then the sentence
+  const opening = FRAMES.look.map((f) => f());
+  assert.ok(opening.some((o) => said.lines[0].startsWith(`${o} ⟦`)), said.lines[0]);
   for (const [i, { name, word }] of a.said.entries()) {
-    const line = said.lines[i + 1];
-    assert.ok(line.startsWith(`⟦${word}⟧`) && line.includes(name.replace(/^(?:살짝|꽤) /, "")), line);
-    assert.equal(said.lines.slice(1).join(" ").split(`⟦${word}⟧`).length, 2); // once below the sentence
+    const line = said.lines[i].replace(/^[^⟦]*/, "");
+    assert.ok(line.startsWith(`⟦${name.replace(/^(?:살짝|꽤) /, "")}⟧`) && line.includes(`⟦${word}⟧`), line);
+    assert.equal(said.lines.join(" ").split(`⟦${word}⟧`).length, 2); // once before the sentence
   }
+  assert.ok(said.lines[a.said.length].includes(`⟦${a.who}⟧`), said.lines[a.said.length]);
   const plain = readingFor(face({}), 20, content); // nothing stands out: the kind of person speaks
   assert.equal(plain.headline, `${plain.say.adn} 사람`);
+  assert.ok(answer(plain, "self", "가").lines[0].includes(`⟦${plain.who}⟧`)); // no parts to name first
+});
+
+test("a part that stands out in most faces has to stand out more to lead", () => {
+  const card = (id) => ({ id, key: id, score: 1 });
+  assert.ok(leadWeightOf(card("eyeSize")) < weightOf(card("eyeSize")) / 1.5);
+  assert.equal(leadWeightOf(card("eyeGap")), weightOf(card("eyeGap")));
+  assert.equal(leadWeightOf(card("unknown")), weightOf(card("unknown")));
+  const face = { ...Object.fromEntries(Object.entries(CALIBRATION).map(([n, c]) => [n, c.center])) };
+  const off = (key, k) => CALIBRATION[key].center + CALIBRATION[key].scale * k;
+  // eye size weighs more than the mouth corners (0.82 / 0.70) but is pushed back below them (0.51):
+  // the wide nose and the mouth corners are named
+  const r = readingFor({ ...face, eyeSize: off("eyeSize", 1.2), noseWidth: off("noseWidth", 2), mouthLift: off("mouthLift", -1.8) }, 20, content);
+  assert.ok(r.said.length === 2 && r.said.every((s) => !/눈/.test(s.name)), JSON.stringify(r.said));
 });
 
 test("work results get their own wordings and the advice names a temperament", () => {

@@ -25,6 +25,28 @@ const PARTS = 2;
 /** How much a part card stands out, an unsteady value pushed back. */
 export const weightOf = (c) => c.score * (REPEAT[c.key] ?? 0.8) ** REPEAT_POWER;
 
+// ARTIFICIAL. How much each part usually stands out among visitors: the mean weightOf of the card when
+// it leans one way, over the 140 mid-exhibition records (2026-12-08, KNOWN_ISSUES 2). Eye size and
+// cheekbones stand out in most faces (their values are steady, so their scale is small), and they named
+// 43% of the first sentences. A part that usually stands out more than TYPICAL_CAP is pushed back by
+// that much: it has to stand out more than it does in most faces to be named first. The others keep their
+// order. Recompute with exhibition visitors, together with REPEAT. Missing ids are not pushed back.
+export const TYPICAL = {
+  eyeSize: 0.72, faceShape: 0.68, cheek: 0.68, chin: 0.54, mouthFace: 0.49, noseWidth: 0.48, mouthLift: 0.47,
+  eyeGap: 0.37, noseLength: 0.35, jaw: 0.33, eyeTilt: 0.32, philtrum: 0.31, lipRatio: 0.29, eyeOpen: 0.28,
+  symmetry: 0.24, lipFull: 0.22, thirds: 0.21, forehead: 0.18, eyeAsym: 0.15,
+};
+// ARTIFICIAL. Tried on the records (first sentences naming eye size or cheekbones / two visitors sharing a
+// named part / same first sentence on back-to-back captures A, records grouped by likeness B):
+// none 43/30/46/36%, this 22/25/46/35%; a cap of 0.4 was about the same. Pushing every part back by its
+// own TYPICAL (power 0.75) went further (23/19%) but B fell to 19%. The part named most often is then the
+// drooping mouth corner (18%): 79 of the 140 records lean that way at rest, a question for the
+// calibration (KNOWN_ISSUES 4), not for this sentence.
+export const TYPICAL_CAP = 0.45;
+
+/** How strongly a part is put forward for the first sentence. */
+export const leadWeightOf = (c) => weightOf(c) / Math.max(1, (TYPICAL[c.id] ?? 0) / TYPICAL_CAP);
+
 const groupOf = (id) => [FACE_GROUP, ...GROUPS].find((g) => g.ids.includes(id))?.id ?? id;
 
 /**
@@ -36,7 +58,7 @@ export function leadOf(cards, order) {
   const seen = new Set();
   const parts = cards
     .filter((c) => c.dir !== "middle" && c.id !== "faceShape" && facetsOf(c)?.traits?.length)
-    .sort((a, b) => weightOf(b) - weightOf(a))
+    .sort((a, b) => leadWeightOf(b) - leadWeightOf(a))
     .filter((c) => !seen.has(groupOf(c.id)) && seen.add(groupOf(c.id))) // one per region of the face
     .slice(0, PARTS)
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
