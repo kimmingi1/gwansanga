@@ -219,7 +219,7 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
     for (const p of reading.parts) for (const n of [p.name, p.name.replace(BARE, "")]) if (!byName.has(n)) byName.set(n, p.id);
     const evidenceOf = (marked) => [...new Set([...marked.matchAll(/⟦([^⟧]+)⟧/g)].map((m) => byName.get(m[1].replace(BARE, "")) ?? byName.get(m[1])).filter(Boolean))];
     const out = lines.map((line) => {
-      // 옛 말투는 "OO님은"으로 불렀다. 관상가 말투로 다시 쓰기 전까지 부르는 말을 address로 바꾼다.
+      // 말투(spoken.js FRAMES)는 "OO님은"으로 부른다. "OO님"을 통째로 address(기본 "손님")로 바꿔 "손님은"이 되게 한다.
       const marked = line.replaceAll(`${ADDRESS_TOKEN}님`, address).replaceAll(ADDRESS_TOKEN, address);
       return { text: plainText(marked), marked, evidence: evidenceOf(marked) };
     });
