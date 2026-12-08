@@ -244,6 +244,18 @@ test("videoFrames: 촬영이 끝나면 걸어 둔 requestVideoFrameCallback을 �
   }
 });
 
+test("마감 뒤에 판독이 오류로 끝나면 오류가 아니라 시간 제한으로 끝난다", async () => {
+  let reads = 0;
+  const failing = { read() { // 둘째 판독은 동기로 40ms 붙잡은 뒤(타이머가 못 돈다) 오류
+    reads += 1;
+    if (reads === 1) return Promise.resolve(face(0));
+    const until = performance.now() + 40; while (performance.now() < until);
+    return Promise.reject(new Error("late"));
+  } };
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: failing, openStream: fakeCamera().open, nextFrame: () => new Promise((r) => setTimeout(r, 1)), timeLimitMs: 20 });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });
