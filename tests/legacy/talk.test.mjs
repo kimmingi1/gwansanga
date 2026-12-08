@@ -37,6 +37,8 @@ test("answers for many faces are complete spoken sentences", () => {
       for (const line of lines) {
         assert.doesNotMatch(line, /undefined|⟦⟧/, line);
         assert.doesNotMatch(line, POLITE, line);
+        assert.doesNotMatch(line, /게야/, line);
+        assert.doesNotMatch(line, /도 (있을|보일|느껴질|엿보일|따라올) 수도/, line); // "~면도 보일 수도"처럼 "도"가 겹치지 않게 // "~게야"는 일어날 일을 못 박는다: 가능성("~수 있겠구먼")으로 말한다(PR #19 리뷰)
         assert.match(line, /\.$/, line);
       }
     }
@@ -191,8 +193,8 @@ test("그래서 follows only the line it takes up, in every subject", () => {
         const before = lines[k - 1] ?? "";
         assert.equal(k, lines.length - 1, lines.join("\n"));
         if (of("strengthAdvice", line)) assert.match(before, /^여기에 .+도 보이는구먼\.$/);
-        else if (of("watchAdvice", line) || of("nearAdvice", line)) assert.match(before, /^(한편|그런데) .+(읽히는구먼|보일 게야)\.$/);
-        else assert.match(before, /^(그런데|다만) .+(힘들어질 게야|지칠 수도 있겠어)\.$/);
+        else if (of("watchAdvice", line) || of("nearAdvice", line)) assert.match(before, /^(한편|그런데) .+(읽히는구먼|보일 수 있겠어)\.$/);
+        else assert.match(before, /^(그런데|다만) .+(힘들어질 수도 있겠어|지칠 수 있겠구먼)\.$/);
       });
     }
   }
