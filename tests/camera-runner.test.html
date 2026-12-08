@@ -18,6 +18,8 @@
   #bar i { display: block; height: 100%; width: 0; background: #2e8b57; transition: width .2s; }
   .guide { background: #fff8e1; border: 1px solid #f0d98a; border-radius: 8px; padding: 10px 14px; }
   .guide ol { margin: 6px 0; padding-left: 22px; }
+  #path li { margin: 6px 0; }
+  #path .why { color: #555; font-size: 13px; margin-left: 10px; }
   pre { background: #f4f4f4; padding: 10px; border-radius: 6px; max-height: 420px; overflow: auto; font-size: 12px; }
   button { font-size: 15px; padding: 6px 14px; margin-right: 6px; }
   #state b { font-variant-numeric: tabular-nums; }
@@ -57,12 +59,20 @@
     <div>끝: <b id="outcome">-</b></div>
   </div>
 </div>
+<section id="pathBox" hidden>
+  <h3>풀이 경로: 관객이 듣는 그대로</h3>
+  <p>한 번 찍은 뒤, 관상가가 말하는 줄과 그 줄이 근거로 댄 부위의 잰 값이다. 분석 화면은 각 줄을 말하는 동안 이 부위를 밝힌다(KNOWN_ISSUES 5).</p>
+  <label>주제 <select id="topic"></select></label>
+  <p id="pathHead"></p>
+  <ol id="path"></ol>
+</section>
 <pre id="out"></pre>
 <pre id="summary"></pre>
 <script type="module">
 import { createEngine, loadPartsContent } from "../src/engine/api.js";
 import { prepareCamera, runCamera, cameraDelegate } from "../src/engine/camera-runner.js";
-import { validateMeasurement } from "../src/contract/schema.js";
+import { validateMeasurement, TOPICS } from "../src/contract/schema.js";
+import { readingPath, partText } from "../tools/reading-path.mjs";
 import { runOf, summarize } from "../tools/repeat-summary.mjs";
 import { troubleVoice } from "../src/engine/capture.js";
 
@@ -78,6 +88,27 @@ try {
   window.modelReady = `error: ${error}`;
 }
 let run = null;
+
+// 풀이 경로(한 번 찍은 것). 주제마다 답을 한 번만 만들어 둔다(다시 만들면 문장 고르기가 달라질 수 있다).
+let shown = null; // { reading, answers: Map<주제, Utterance> }
+for (const t of TOPICS) $("topic").add(new Option(t.label, t.id));
+const showPath = () => {
+  if (!shown) { $("pathBox").hidden = true; return; }
+  const topic = $("topic").value;
+  if (!shown.answers.has(topic)) shown.answers.set(topic, engine.answer(shown.reading, topic));
+  const path = readingPath(shown.reading, shown.answers.get(topic));
+  $("pathHead").textContent = `첫 문장: ${path.headline} · 신뢰도 ${path.confidence} · 두드러진 부위: ${path.top.map((p) => p.part).join(", ")}`;
+  $("path").replaceChildren(...path.lines.map((line) => {
+    const li = document.createElement("li");
+    li.append(line.text);
+    for (const p of line.evidence.length ? line.evidence.map(partText) : ["(근거 부위 없음: 강조 끔)"]) {
+      const why = document.createElement("div"); why.className = "why"; why.textContent = p; li.append(why);
+    }
+    return li;
+  }));
+  $("pathBox").hidden = false;
+};
+$("topic").onchange = showPath;
 // 촬영 안내: 중간전시 촬영(talk/capture-room.js CUES, TROUBLE_CUES)과 같은 말. 화면은 거울처럼 뒤집혀 있어서
 // left는 화면 왼쪽이다. 안 되는 이유는 1초 동안 가장 많던 것을 보여 주고 너무 자주 바꾸지 않는다(troubleVoice).
 const ASK = { front: "정면을 보세요", left: "← 화면 왼쪽으로 고개를 살짝", right: "화면 오른쪽으로 고개를 살짝 →" };
@@ -107,6 +138,7 @@ $("start").onclick = async () => {
   busy(true);
   $("outcome").textContent = "-"; $("out").textContent = "";
   report = null; $("copy").disabled = true; // 앞 촬영 결과를 이번 것으로 잘못 복사하지 않게
+  shown = null; showPath();
   voice = troubleVoice();
   try {
     run = runCamera({ engine, video: $("video"), onFrame: show });
@@ -117,6 +149,8 @@ $("start").onclick = async () => {
     if (measurement) {
       const reading = engine.read(measurement);
       const answer = engine.answer(reading, "character");
+      shown = { reading, answers: new Map([["character", answer]]) };
+      $("topic").value = "character"; showPath();
       $("out").textContent = JSON.stringify({ outcome, problems: validateMeasurement(measurement), quality: measurement.quality, frames: measurement.frames, seconds: Math.round(measurement.durationMs / 100) / 10, zones: measurement.zones, coverage: measurement.coverage, tier: measurement.context.captureTier, headline: reading.headline, answer: answer.lines.map((l) => l.text) }, null, 2);
       // 한 번만 찍어도 "결과 복사"를 쓸 수 있게(연속 촬영과 같은 모양, 1번짜리)
       const one = runOf({ outcome, measurement }, reading, answer);
