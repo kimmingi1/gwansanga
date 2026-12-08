@@ -212,6 +212,23 @@ test("카메라를 여는 중(권한 대기, 재생 대기)에도 cut(), stop()�
   assert.equal((await b.finished).outcome, "stopped");
 });
 
+test("같은 video로 새 촬영을 시작해도, 앞 촬영의 정리가 새 촬영의 영상을 끊지 않는다", async () => {
+  const video = fakeVideo();
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  const first = runCamera({ engine: createEngine({ content }), video, reader: scenes([null]), openStream: fakeCamera().open, nextFrame: tick });
+  await new Promise((r) => setTimeout(r, 5));
+  const other = { getTracks: () => [] }; // 앞 촬영이 정리되기 전에 새 촬영이 같은 video에 붙은 상황
+  video.srcObject = other;
+  first.stop();
+  await first.finished;
+  assert.equal(video.srcObject, other); // 앞 촬영은 자기 스트림이 아닌 것을 떼지 않는다
+  const second = runCamera({ engine: createEngine({ content }), video, reader: scenes([null]), openStream: fakeCamera().open, nextFrame: tick });
+  await new Promise((r) => setTimeout(r, 5));
+  second.stop();
+  await second.finished;
+  assert.equal(video.srcObject, null); // 자기 스트림은 뗀다
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });

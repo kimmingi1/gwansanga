@@ -161,10 +161,11 @@ export function runCamera({
   let cutting = false;
   let stream = null;
   let wake = null; // 새 장면을 기다리는 중에 stop(), cut()이 오면 바로 깨운다(카메라가 멈춰도 끝날 수 있게)
-  const release = () => {
-    stream?.getTracks().forEach((track) => track.stop());
+  const release = () => { // 이 실행이 연결한 스트림만 푼다(같은 video로 새 촬영이 이미 시작됐으면 그것은 건드리지 않는다)
+    const mine = stream;
     stream = null;
-    if (video && "srcObject" in video) video.srcObject = null;
+    mine?.getTracks().forEach((track) => track.stop());
+    if (mine && video && video.srcObject === mine) video.srcObject = null;
   };
   let limit = null; // 얼굴을 처음 본 뒤 시간 제한 타이머. 새 장면이 끊겨도(카메라 멈춤) 끝나게 한다
   let expired = false;
