@@ -1,6 +1,6 @@
 # 작업 인수인계
 
-마지막으로 고친 날: 2026-12-07 (Claude). 다음 사람이 이 문서 하나로 지금 상태를 알 수 있게 쓴다. 상태가 바뀌면 같은 PR에서 이 문서도 고친다.
+마지막으로 고친 날: 2026-12-08 (Claude). 다음 사람이 이 문서 하나로 지금 상태를 알 수 있게 쓴다. 상태가 바뀌면 같은 PR에서 이 문서도 고친다.
 
 규칙(역할, 브랜치, PR)은 [`AGENTS.md`](../AGENTS.md), 공통 인터페이스와 규격은 [`docs/CONTRACT.md`](CONTRACT.md).
 
@@ -185,6 +185,6 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
 - [ ] `sync.e2e.mjs`를 Playwright가 있는 곳에서 한 번 돌려 보기(아직 아무도 못 돌림)
 - [ ] 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경(`contract:` PR)
-- [ ] host: 측정 단계에서 `runCamera({ engine, video, onFrame })`, 화면 시간 제한에는 `run.cut()`, 손님이 떠나면 `run.stop()`(CONTRACT.md 2절 "카메라 실행기")
+- [ ] host: 측정 단계에서 `runCamera({ engine, video, onFrame })`(`api.js`에서 가져옴), 화면 시간 제한에는 `run.cut()`, 손님이 떠나면 `run.stop()`. `outcome`이 `failed`면 `measureFailed`로 다시 찍기(`reason`으로 안내). 측정을 쓸지는 화면이 따로 판정하지 않는다(CONTRACT.md 2절 "카메라 실행기")
 - [ ] 촬영 안내 대사: `onFrame`의 `report.reason`, `report.nextZone`, `face`를 관상가의 말과 몸짓으로
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)

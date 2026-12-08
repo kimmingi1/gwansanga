@@ -10,7 +10,7 @@
 
 시험: `node --test tests/contract.test.mjs` (카메라 없이 측정부터 답까지 한 바퀴).
 
-카메라를 열고 MediaPipe를 돌리는 일은 `src/engine/camera-runner.js`(카메라 실행기, 2절 끝)가 한다. 화면 쪽은 카메라 촬영에 이것을 쓴다.
+카메라를 열고 MediaPipe를 돌리는 일은 카메라 실행기(`src/engine/camera-runner.js`, 2절 끝)가 한다. 화면 쪽은 이것도 `api.js`에서 가져다 쓴다(`prepareCamera`, `runCamera`, `cameraDelegate`를 다시 내보냄). 엔진 안쪽 파일은 직접 import하지 않는다(AGENTS.md 2절).
 
 ## 1. 흐름 한눈에
 
@@ -51,13 +51,14 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 
 `done`이 참이 되면 부르는 쪽이 `finish()`한다. 시간 제한(`public/js/config.js`의 `measureHardLimitMs`)이 지나면 다 안 모였어도 `finish()`할 수 있다. 그때는 `quality`가 낮게 나온다.
 
-### 카메라 실행기 (`src/engine/camera-runner.js`, 브라우저 전용)
+### 카메라 실행기 (`src/engine/camera-runner.js`, 브라우저 전용, `api.js`에서 가져옴)
 
 ```js
-import { prepareCamera, runCamera } from "../../src/engine/camera-runner.js";
+import { createEngine, loadPartsContent, prepareCamera, runCamera } from "../../src/engine/api.js";
 await prepareCamera();                          // 첫 손님 전에 모델을 읽어 둔다(GPU, 안 되면 CPU)
 const run = runCamera({ engine, video, onFrame: ({ report, face, tier }) => { /* 촬영 안내 */ } });
-const { outcome, measurement } = await run.finished;
+const { outcome, measurement, reason } = await run.finished;
+if (outcome === "failed") { /* measureFailed: reason으로 다시 찍자고 안내 */ }
 ```
 
 | 것 | 뜻 |
@@ -65,8 +66,8 @@ const { outcome, measurement } = await run.finished;
 | `prepareCamera()` | MediaPipe 모델을 한 번 읽는다. 여러 번 불러도 한 번만. `cameraDelegate()`는 `"GPU"`, `"CPU"` 또는 `null` |
 | `runCamera({ engine, video, onFrame, camera, timeLimitMs })` | 카메라를 열어 `video`에 보여 주고 프레임마다 측정한다. 한 번에 하나만 돈다(새로 부르면 앞의 것은 멈춘다). `video`를 거울처럼 뒤집는 것은 화면 CSS 몫 |
 | `onFrame({ report, face, tier, t })` | `report`는 FrameReport. `face`는 `{x, y, fill}`(코끝 위치 0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음, 얼굴 높이를 화면 짧은 변에 견준 비율) 또는 `null`. 촬영 안내 대사와 화살표는 이것으로 고른다 |
-| `run.finished` | `{ outcome, measurement }`. `outcome`: `done`(다 모임), `time`(얼굴을 처음 본 뒤 40초, 또는 마지막 단계까지 늦춤. 쓸 만한 프레임 15장 이상일 때), `cut`(`run.cut()`), `stopped`(`run.stop()`, 이때만 `measurement`가 `null`). 카메라를 못 열면(권한 거부 등) 오류로 끝난다 |
-| `run.cut()` | 모은 데까지로 끝낸다. 화면 쪽 시간 제한(`measureHardLimitMs`)에 쓴다 |
+| `run.finished` | `{ outcome, measurement, reason? }`. `outcome`: `done`(다 모임), `time`(얼굴을 처음 본 뒤 40초, 또는 마지막 단계까지 늦춤), `cut`(`run.cut()`), `failed`(`time`이나 `cut`에 닿았는데 쓸 만한 프레임이 15장보다 적음), `stopped`(`run.stop()`). `failed`와 `stopped`는 `measurement`가 `null`이다. `failed`에는 `reason`(가장 많이 거절된 이유, FrameReport의 `reason`과 같은 값. 얼굴을 한 번도 못 봤으면 `none`)이 붙는다. 측정을 풀이에 쓸지는 이 `outcome`으로 정한다. 화면 쪽이 `quality`나 프레임 수로 따로 판정하지 않는다. 카메라를 못 열면(권한 거부 등) 오류로 끝난다 |
+| `run.cut()` | 모은 데까지로 끝낸다. 화면 쪽 시간 제한(`measureHardLimitMs`)에 쓴다. 모자라면 `failed` |
 | `run.stop()` | 결과 없이 멈추고 카메라를 끈다. 손님이 떠났을 때 |
 
 - 측정 방법과 조건은 중간전시 촬영(`talk/capture-room.js`)과 같다: 같은 MediaPipe 설정, 넓은 화면에서는 가운데 정사각형에서 얼굴 찾기, 같은 엄격한 조건(`STRICT`), 안 모이면 조건 늦추기, 40초 제한. 두 전시의 숫자를 같이 쓰기 위해서다.

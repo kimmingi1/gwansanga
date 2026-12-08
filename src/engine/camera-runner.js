@@ -1,12 +1,12 @@
 // 카메라 실행기: 카메라를 열고 MediaPipe FaceLandmarker를 프레임마다 돌려, 그 결과를 측정(session.addFrame)에 넣는다.
-// 화면 쪽(Codex)은 이 파일의 prepareCamera와 runCamera만 부르면 된다. 촬영 안내 대사와 그림은 화면 쪽 몫이고,
-// 여기서는 프레임마다 FrameReport(무엇이 왜 안 됐는지, 다음 방향)와 얼굴 위치만 알려 준다.
+// 화면 쪽(Codex)은 prepareCamera와 runCamera를 api.js에서 가져다 쓴다(이 파일을 직접 import하지 않는다).
+// 촬영 안내 대사와 그림은 화면 쪽 몫이고, 여기서는 프레임마다 FrameReport(무엇이 왜 안 됐는지, 다음 방향)와
+// 얼굴 위치만 알려 준다. 측정을 쓸 수 있는지(failed)도 여기서 정한다.
 //
-//   import { createEngine, loadPartsContent } from "../../src/engine/api.js";
-//   import { prepareCamera, runCamera } from "../../src/engine/camera-runner.js";
+//   import { createEngine, loadPartsContent, prepareCamera, runCamera } from "../../src/engine/api.js";
 //   await prepareCamera();                                   // 첫 손님 전에 모델을 한 번 읽어 둔다
 //   const run = runCamera({ engine, video, onFrame: ({ report, face }) => ... });
-//   const { outcome, measurement } = await run.finished;     // outcome: done | time | cut | stopped
+//   const { outcome, measurement, reason } = await run.finished; // outcome: done | time | cut | failed | stopped
 //   run.cut();                                                // 화면 쪽 시간 제한: 모은 데까지로 끝내기
 //   run.stop();                                               // 손님이 떠나면(측정 결과 없음)
 //
@@ -24,7 +24,7 @@ const VENDOR = new URL("./vendor/mediapipe/", import.meta.url).href;
 /** 촬영 조건. capture-room.js의 STRICT, 중간전시 app-v3.js captureOptions()와 같다. */
 export const STRICT = { maxPitch: 8, maxPitchDown: 20, maxRoll: 15, maxCenterOffset: 0.12, minFaceFill: 0.36, maxFaceFill: 0.55, limits: { smile: 0.2, jawOpen: 0.08, blink: 0.4, frown: 0.25 } };
 const TIME_LIMIT_MS = 40000; // ARTIFICIAL: 얼굴을 처음 본 뒤 이만큼 지나면 모은 것으로 끝낸다(capture-room.js와 같음)
-const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때
+const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때. 모자라면 failed(측정을 풀이에 쓰지 않음)
 const LIGHT_EVERY_MS = 500; // ARTIFICIAL: 화면 밝기를 재는 간격
 const CAMERA = { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" };
 
@@ -135,10 +135,12 @@ let current = null;
  * engine     createEngine()으로 만든 엔진. 측정(session)은 여기서 만든다.
  * video      <video> 요소. 거울처럼 보이게 하는 것은 화면 쪽 CSS 몫.
  * onFrame    프레임마다 { report: FrameReport, face: {x, y, fill} | null, tier, t }.
- * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement }> }.
- *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음), stopped(stop()).
- *            stopped면 measurement는 null이고, 나머지는 모은 데까지의 Measurement(덜 모였으면 quality가 낮다).
- *            카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
+ * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement, reason? }> }.
+ *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음),
+ *            failed(시간 제한이나 cut()에 닿았는데 쓸 만한 프레임이 minFramesAtLimit보다 적음), stopped(stop()).
+ *            failed와 stopped면 measurement는 null이다. failed에는 reason(가장 많이 거절된 이유, FRAME_REASONS 중
+ *            하나. 장면을 하나도 못 읽었으면 "none", 거절은 없었는데 너무 일찍 cut()했으면 null)이 붙는다. 나머지는 모은 데까지의 Measurement(덜 모였으면
+ *            quality가 낮다). 카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
  *
  * 프레임마다가 아니라 카메라의 새 장면마다 한 번 잰다(videoFrames).
  * 시험용으로 reader(createFrameReader 대신), openStream, nextFrame, now를 바꿔 넣을 수 있다.
@@ -169,7 +171,14 @@ export function runCamera({
   };
   current = run;
 
+  const refused = new Map(); // 거절 이유마다 몇 장(failed의 reason)
+  let firstFace = null; // 얼굴을 처음 본 시각
   const end = (outcome) => {
+    if ((outcome === "time" || outcome === "cut") && session.frames < minFramesAtLimit) {
+      run.stop();
+      const reason = [...refused].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (firstFace === null ? "none" : null);
+      return { outcome: "failed", measurement: null, reason };
+    }
     const measurement = outcome === "stopped" ? null : session.finish();
     run.stop();
     return { outcome, measurement };
@@ -184,7 +193,6 @@ export function runCamera({
       await video.play?.();
       const frames = reader ?? createFrameReader(video);
       const next = nextFrame ?? videoFrames(video);
-      let firstFace = null;
       while (!stopped) {
         if (cutting) return end("cut");
         await new Promise((r) => { wake = r; next().then(r, r); });
@@ -196,10 +204,12 @@ export function runCamera({
         if (!seen || stopped) continue;
         if (seen.landmarks) firstFace ??= t;
         const report = session.addFrame({ landmarks: seen.landmarks, width: seen.width, height: seen.height, t, blend: seen.blend, light: seen.light });
+        if (!report.ok && report.reason) refused.set(report.reason, (refused.get(report.reason) ?? 0) + 1);
         onFrame({ report, face: faceOf(seen.landmarks, seen.width, seen.height), tier: session.tier, t });
         if (session.done) return end("done");
-        const late = session.tier > 1 || (firstFace !== null && t - firstFace > timeLimitMs);
-        if (late && session.frames >= minFramesAtLimit) return end("time");
+        // 얼굴을 처음 본 뒤 시간 제한이 지나면 끝낸다(모자라면 failed). 조건을 끝까지 늦췄으면 모인 대로 일찍 끝낸다.
+        const overTime = firstFace !== null && t - firstFace > timeLimitMs;
+        if (overTime || (session.tier > 1 && session.frames >= minFramesAtLimit)) return end("time");
       }
       return end("stopped");
     } catch (error) {

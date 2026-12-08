@@ -4,7 +4,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEngine, loadPartsContent, CALIBRATION_VERSION } from "../src/engine/api.js";
+import { createEngine, loadPartsContent, CALIBRATION_VERSION, prepareCamera, runCamera, cameraDelegate } from "../src/engine/api.js";
+import * as cameraRunner from "../src/engine/camera-runner.js";
 import { canonicalPoints } from "../src/engine/pose.js";
 import { computeFrontFeatures, LANDMARK } from "../src/engine/features.js";
 import { TOPICS as SCREEN_TOPICS } from "../public/js/config.js";
@@ -226,4 +227,11 @@ test("이벤트: sync는 아무것도 없을 때(null)와 첫 줄 전(-1)도 받
   assert.deepEqual(validateMessage(message("sync", { snapshot: { state: "answering" }, reading, answer: { utterance, index: -1 } })), []);
   assert.deepEqual(validateMessage(message("sync", { snapshot: { state: "answering" }, reading, answer: { utterance, index: utterance.lines.length } })), ["answer.index"]);
   assert.deepEqual(validateMessage(message("rendered", { what: "table", measurementId: "" })), ["what", "measurementId"]);
+});
+
+test("카메라 실행기는 api.js에서 가져온다(화면 쪽은 엔진 안쪽 파일을 직접 import하지 않는다)", () => {
+  assert.equal(prepareCamera, cameraRunner.prepareCamera);
+  assert.equal(runCamera, cameraRunner.runCamera);
+  assert.equal(cameraDelegate, cameraRunner.cameraDelegate);
+  assert.equal(cameraDelegate(), null); // node에서는 모델을 읽지 않았다
 });

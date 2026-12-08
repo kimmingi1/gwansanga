@@ -96,11 +96,29 @@ test("쓸 만한 프레임이 드물면 조건을 늦추다가 시간이 되면 
 
 test("cut()하면 모은 데까지로 끝낸다", async () => {
   let n = 0;
-  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 5) run.cut(); }, ...quick });
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 20) run.cut(); }, ...quick });
   const { outcome, measurement } = await run.finished;
   assert.equal(outcome, "cut");
-  assert.equal(measurement.frames, 5);
-  assert.equal(measurement.quality.level, "poor");
+  assert.equal(measurement.frames, 20);
+  assert.notEqual(measurement.quality.level, "good"); // 덜 모였다
+});
+
+test("쓸 만한 프레임이 15장보다 적을 때 cut()하면 failed이고 측정 결과를 내지 않는다", async () => {
+  let n = 0;
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 5) run.cut(); }, ...quick });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null }); // 거절은 없었다: 너무 일찍 끊음
+});
+
+test("얼굴을 봤지만 시간 제한까지 쓸 만한 장면이 모자라면 failed와 가장 많이 거절된 이유를 낸다", async () => {
+  const cam = fakeCamera();
+  const list = Array.from({ length: 400 }, () => face(40)); // 늘 고개를 너무 돌렸다
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: cam.open, now: clock(250), ...quick });
+  const result = await run.finished;
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.measurement, null);
+  assert.equal(result.reason, "yaw");
+  assert.ok(FRAME_REASONS.includes(result.reason));
+  assert.ok(cam.tracks[0].stopped, "끝나면 카메라를 끈다");
 });
 
 test("새로 촬영을 시작하면 앞의 촬영은 멈춘다", async () => {
@@ -119,7 +137,7 @@ test("새 장면이 끝내 안 와도(카메라 멈춤) stop()과 cut()은 바�
   const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: never });
   await new Promise((r) => setTimeout(r, 5));
   a.cut();
-  assert.equal((await a.finished).outcome, "cut");
+  assert.deepEqual(await a.finished, { outcome: "failed", measurement: null, reason: "none" }); // 장면을 하나도 못 읽음
   const b = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: never });
   await new Promise((r) => setTimeout(r, 5));
   b.stop();

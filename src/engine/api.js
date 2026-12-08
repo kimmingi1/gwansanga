@@ -9,7 +9,9 @@
 //   const utterance = engine.answer(reading, "money");     // 캐릭터가 말할 줄들과 근거 부위
 //
 // 이 파일은 DOM, 카메라, 마이크를 쓰지 않는다. 그래서 node에서도 시험할 수 있다. 카메라 열기와 MediaPipe 실행은
-// 카메라 실행기(src/engine/camera-runner.js)가 하고, 프레임마다 여기 addFrame을 부른다.
+// 카메라 실행기(src/engine/camera-runner.js)가 하고, 프레임마다 여기 addFrame을 부른다. 화면 쪽은 카메라 실행기도
+// 이 파일에서 가져다 쓴다(아래 다시 내보냄, 브라우저에서만 돈다):
+//   import { prepareCamera, runCamera } from "../../src/engine/api.js";
 
 import { getPoints, computeFrontFeatures, vertical } from "./features.js";
 import { estimatePose, frontalizePoints } from "./pose.js";
@@ -19,6 +21,8 @@ import { StableCapture, relaxer, tierOptions } from "./capture.js";
 import { readParts, PART_RULES } from "./parts.js";
 import { readingFor, answer as speak } from "./talk/spoken.js";
 import { SCHEMA, SOURCES, topicById, plainText } from "../contract/schema.js";
+
+export { prepareCamera, runCamera, cameraDelegate } from "./camera-runner.js";
 
 /** 기준값의 판. 기준값(calibration.js)을 다시 계산하면 바꾼다. 전시 중에는 고정한다(KNOWN_ISSUES 4). */
 export const CALIBRATION_VERSION = "sang-48e91cd/2026-11-30";

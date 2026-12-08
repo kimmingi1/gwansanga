@@ -106,9 +106,10 @@ $("start").onclick = async () => {
   voice = troubleVoice();
   run = runCamera({ engine, video: $("video"), onFrame: show });
   try {
-    const { outcome, measurement } = await run.finished;
-    $("outcome").textContent = outcome;
-    cue(outcome === "stopped" ? "" : "다 됐어요", true);
+    const { outcome, measurement, reason } = await run.finished;
+    $("outcome").textContent = outcome === "failed" ? `failed (${reason ?? "너무 일찍 끊음"})` : outcome;
+    if (outcome === "failed") cue(`다시 찍어 주세요: ${TROUBLE[reason] ?? reason ?? "모인 장면이 모자라요"}`, false);
+    else cue(outcome === "stopped" ? "" : "다 됐어요", true);
     if (measurement) {
       const reading = engine.read(measurement);
       const answer = engine.answer(reading, "character");
@@ -143,6 +144,10 @@ $("repeat").onclick = async () => {
     let finished;
     try { finished = await run.finished; } catch (error) { $("between").textContent = `오류: ${error.name} ${error.message}`; break; }
     $("outcome").textContent = finished.outcome;
+    if (finished.outcome === "failed") { // 장면이 모자라 이번 것은 세지 않고 다음으로
+      $("between").textContent = `${i + 1}번째는 장면이 모자라 다시 찍습니다(${TROUBLE[finished.reason] ?? finished.reason ?? "너무 일찍 끊음"})`;
+      i -= 1; continue;
+    }
     cue(finished.measurement ? `${i + 1}번째 다 됐어요` : "", true);
     if (!finished.measurement) break; // 멈춤
     const reading = one.read(finished.measurement);
