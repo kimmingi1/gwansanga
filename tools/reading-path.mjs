@@ -1,6 +1,7 @@
 // 풀이 경로: 관객이 실제로 듣는 답(Utterance)을 줄마다, 그 줄이 근거로 댄 부위의 잰 값과 함께 펼친다(KNOWN_ISSUES 5).
 // 확인용 화면이 관객이 듣는 것과 다른 틀을 보여 주지 않게, Reading과 Utterance만으로 만든다(엔진 안쪽을 다시 계산하지 않는다).
-//   const path = readingPath(engine.read(measurement), engine.answer(reading, "character"));
+//   const reading = engine.read(measurement);
+//   const path = readingPath(reading, engine.answer(reading, "character"));
 
 const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : null);
 
