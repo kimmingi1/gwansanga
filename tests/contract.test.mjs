@@ -67,6 +67,14 @@ test("inspect(시험용)는 받아들인 장면마다 보정 전후 값을 주�
   t = 0;
   for (let i = 0; i < 600 && !meddled.done; i += 1) meddled.addFrame({ landmarks: landmarksAt(sweep[i % sweep.length]), width: W, height: H, t: (t += 33) });
   assert.deepEqual(meddled.finish().values, measureCanonical(createEngine({ content })).finish().values);
+  // 콜백이 오류를 내도 장면은 받아들여지고 측정은 그대로다
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const broken = createEngine({ content }).startMeasurement({ source: "camera", inspect: () => { throw new Error("시험"); } });
+    t = 0;
+    for (let i = 0; i < 600 && !broken.done; i += 1) assert.equal(broken.addFrame({ landmarks: landmarksAt(sweep[i % sweep.length]), width: W, height: H, t: (t += 33) }).ok, true);
+    assert.deepEqual(broken.finish().values, measureCanonical(createEngine({ content })).finish().values);
+  } finally { console.warn = warn; }
 });
 
 test("얼굴이 없거나 잘못된 입력은 받지 않고 이유를 알려 준다", () => {

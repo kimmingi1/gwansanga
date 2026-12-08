@@ -81,6 +81,7 @@ if (globalThis.process?.argv?.[1]?.endsWith("pose-summary.mjs")) { // 브라우�
   const zoneRuns = (report.runs ?? []).map((r) => r.poseZones).filter(Boolean);
   if (!zoneRuns.length) { console.error("이 기록에는 구역 평균(poseZones)이 없다. 2026-12-08 뒤의 시험 페이지로 다시 찍어야 한다."); process.exit(1); }
   const s = poseSummary(zoneRuns);
+  if (!Object.keys(s.keys).length) { console.error(`견줄 값이 없다: 정면과 옆 구역이 함께 있는 촬영이 ${s.sides ? "있지만 세 단계가 다 있는 값이 없다" : "없다"}. 고개를 양옆으로 돌려 다시 찍어야 한다.`); process.exit(1); }
   console.log(`촬영 ${s.runs}번, 옆 구역 ${s.sides}개. 옆 구역과 정면 구역의 차이(기준값 단계, 작을수록 좋음)`);
   console.log("모든 값 평균:", s.stages);
   console.log("보정 뒤 더 벌어진 값:", s.worse.join(", ") || "없음");

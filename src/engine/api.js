@@ -103,8 +103,12 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
         if (!verdict.ok) return report(false, verdict.reason ?? "none");
         const fix = Object.fromEntries(Object.keys(POSE_RESIDUAL).filter((k) => finite(frontal[k]) && finite(values[k])).map((k) => [k, frontal[k] - values[k]]));
         capture.add(values, verdict.weight, pose, t, faceFill, fix);
-        // 복사본을 넘긴다: capture가 values를 그대로 들고 있어서, 콜백이 고쳐도 측정이 바뀌지 않게
-        if (inspect) inspect({ zone: capture.zoneOf(pose.yaw), pose: { ...pose }, before: computeFrontFeatures(raw), frontal: { ...frontal }, values: { ...values } });
+        // 복사본을 넘긴다: capture가 values를 그대로 들고 있어서, 콜백이 고쳐도 측정이 바뀌지 않게.
+        // 시험용 콜백이 오류를 내도 촬영은 이어 간다(콘솔에만 남긴다)
+        if (inspect) {
+          try { inspect({ zone: capture.zoneOf(pose.yaw), pose: { ...pose }, before: computeFrontFeatures(raw), frontal: { ...frontal }, values: { ...values } }); }
+          catch (error) { console.warn("inspect 오류(촬영은 계속):", error); }
+        }
         lastT = t;
         return report(true, null);
       },
