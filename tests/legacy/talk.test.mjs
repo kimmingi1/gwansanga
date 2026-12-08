@@ -5,6 +5,8 @@ import { FACETS, VARIANTS, OPPOSITES } from "../../src/engine/facets.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+// 관상가 말투(무당 할머니, spoken.js FRAMES)는 반말이다. 존댓말 끝("~요.", "~니다")이 섞이면 안 된다.
+const POLITE = /(?<![필중])요\.|니다/;
 import { CALIBRATION } from "../../src/engine/calibration.js";
 import { sayingsOf, POLE_IDS } from "../../src/engine/story.js";
 import { TOPICS, answer, readingFor, soften, josa, FRAMES, profileOf, partnerFaceOf } from "../../src/engine/talk/spoken.js";
@@ -14,7 +16,7 @@ const content = JSON.parse(readFileSync(new URL("../../src/engine/parts.json", i
 test("every sentence about a kind of person is turned into speech", () => {
   for (const poles of [[], ...POLE_IDS.map((p) => [p])]) {
     const s = sayingsOf(poles);
-    for (const text of [s.work, s.love, s.stage, s.fit.why, s.clash.why]) assert.doesNotMatch(soften(text), /니다/, soften(text));
+    for (const text of [s.work, s.love, s.stage, s.fit.why, s.clash.why]) assert.doesNotMatch(soften(text), POLITE, soften(text));
   }
 });
 
@@ -33,8 +35,11 @@ test("answers for many faces are complete spoken sentences", () => {
       const { lines } = answer(reading, t.id, "새벽빛 고래", random);
       assert.ok(lines.length >= 2, t.id);
       for (const line of lines) {
-        assert.doesNotMatch(line, /undefined|니다|⟦⟧/, line);
-        assert.match(line, /요\.$/, line);
+        assert.doesNotMatch(line, /undefined|⟦⟧/, line);
+        assert.doesNotMatch(line, POLITE, line);
+        assert.doesNotMatch(line, /게야/, line);
+        assert.doesNotMatch(line, /도 (있을|보일|느껴질|엿보일|따라올) 수도/, line); // "~면도 보일 수도"처럼 "도"가 겹치지 않게 // "~게야"는 일어날 일을 못 박는다: 가능성("~수 있겠구먼")으로 말한다(PR #19 리뷰)
+        assert.match(line, /\.$/, line);
       }
     }
   }
@@ -59,7 +64,7 @@ test("one visitor hears each wording once before any comes again", () => {
   const said = [0, 1, 2, 3].map(() => answer(reading, "work", "가").lines[0]);
   assert.equal(new Set(said).size, FRAMES.work.length);
   assert.ok([...FRAMES.watchAdvice, ...FRAMES.nearAdvice, ...FRAMES.strengthAdvice].every((f) => /^(그래서|그러니)/.test(f())));
-  assert.ok([...FRAMES.balance, ...FRAMES.ownWay, ...FRAMES.pace, ...FRAMES.build, ...FRAMES.start].every((f) => /^끝으로, /.test(f())));
+  assert.ok([...FRAMES.balance, ...FRAMES.ownWay, ...FRAMES.pace, ...FRAMES.build, ...FRAMES.start].every((f) => /^마지막으로, /.test(f())));
 });
 
 test("one visit never hears both of a pair of opposites, and the shared table is left as it was", () => {
@@ -99,7 +104,8 @@ test("the card describes the visitor from the readings", () => {
     const me = profileOf(readingFor(Object.fromEntries(Object.entries(CALIBRATION).map(([n, c]) => [n, c.center + c.scale * k])), 20, content));
     assert.match(me.headline, /사람$/);
     assert.ok(me.rows.length >= 4);
-    assert.doesNotMatch(JSON.stringify(me), /undefined|니다|⟦/);
+    assert.doesNotMatch(JSON.stringify(me), /undefined|⟦/);
+    assert.doesNotMatch(JSON.stringify(me), POLITE);
   }
 });
 
@@ -132,7 +138,7 @@ test("work results get their own wordings and the advice names a temperament", (
   for (let i = 0; i < 40; i++) {
     const text = answer(readingFor(values, 20, content), "work", "가").lines.join(" ");
     assert.ok(!/성공⟧(이|을) (있는|살릴|앞세워|통하는)/.test(text), text);
-    assert.ok(!text.includes("있는 편일 수"), text);
+    assert.ok(!text.includes("있는 편"), text);
     assert.ok(text.includes("⟦끈기⟧"), text); // the first two of this part's traits are said by the first subject
   }
 });
@@ -186,9 +192,9 @@ test("그래서 follows only the line it takes up, in every subject", () => {
         if (!/^(그래서|그러니)/.test(line)) return;
         const before = lines[k - 1] ?? "";
         assert.equal(k, lines.length - 1, lines.join("\n"));
-        if (of("strengthAdvice", line)) assert.match(before, /^여기에 .+도 보여요\.$/);
-        else if (of("watchAdvice", line) || of("nearAdvice", line)) assert.match(before, /^(한편|그런데) .+(읽혀요|보일 수 있어요)\.$/);
-        else assert.match(before, /^(그런데|다만) .+(힘들어질|지칠) 수 있어요\.$/);
+        if (of("strengthAdvice", line)) assert.match(before, /^여기에 .+도 보이는구먼\.$/);
+        else if (of("watchAdvice", line) || of("nearAdvice", line)) assert.match(before, /^(한편|그런데) .+(읽히는구먼|보일 수 있겠어)\.$/);
+        else assert.match(before, /^(그런데|다만) .+(힘들어질 수도 있겠어|지칠 수 있겠구먼)\.$/);
       });
     }
   }

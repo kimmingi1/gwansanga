@@ -1,4 +1,4 @@
-// What the character says, in the voice "~분으로 보여요 → ~을 보니 ~할 수 있어요 → 그래서 ~".
+// What the character says, in the voice "~사람으로 보이는구먼 → ~을 보니 ~할 수 있겠구먼 → 그러니 ~" (무당 할머니, DECISIONS 1).
 // The substance comes from the app's own readings (facets, the kinds of person, who fits); this file
 // only turns it into speech.
 // ARTIFICIAL: every sentence frame below is written for this prototype, and so are the pieces of
@@ -29,7 +29,8 @@ export function josa(word, withFinal, without) {
   return `${word}${code >= 0 && code % 28 === 0 ? without : withFinal}`;
 }
 const mark = (text) => `⟦${text}⟧`;
-const ENDINGS = [[/쪽입니다\./g, "쪽으로 보여요."], [/편입니다\./g, "편으로 보여요."], [/됩니다\./g, "돼요."], [/쉽습니다\./g, "쉬워요."], [/닫힙니다\./g, "닫혀요."], [/길어집니다\./g, "길어져요."], [/또렷해집니다\./g, "또렷해져요."]];
+// 옛 풀이(story.js)의 "~니다"를 관상가 말투로. 이 일곱 끝말이 전부다(tests/legacy/talk.test.mjs가 확인)
+const ENDINGS = [[/쪽입니다\./g, "쪽으로 보이는구먼."], [/편입니다\./g, "편으로 보이네."], [/됩니다\./g, "되지."], [/쉽습니다\./g, "쉬워."], [/닫힙니다\./g, "닫히지."], [/길어집니다\./g, "길어지지."], [/또렷해집니다\./g, "또렷해지지."]];
 export const soften = (text) => ENDINGS.reduce((t, [from, to]) => t.replace(from, to), text);
 
 /** The part's readings with one wording drawn for the ones that have several (kept for the whole visit). */
@@ -112,166 +113,168 @@ function pick(read, fields, count, used) {
   return out;
 }
 // ARTIFICIAL: several wordings for the same thing, so that visitors with similar faces do not hear
-// the same sentences. Only the wording differs: what is said, how carefully it is said ("~수 있어요",
-// "~보여요") and the order of the ⟦marked⟧ words stay the same, because the notebook keeps those words.
+// the same sentences. Only the wording differs: what is said, how carefully it is said ("~수 있겠구먼",
+// "~보이는구먼") and the order of the ⟦marked⟧ words stay the same, because the notebook keeps those words.
+// 말투(2026-12-08, Claude, 팀 검토용): 무당 할머니가 손님에게 하는 반말. 따뜻하게, 단정하지 않게:
+// 옛 말투에서 "~수 있어요"였던 것은 "~수 있겠구먼", "~수도 있겠어"로 가능성을 그대로 둔다. 명령("~거라")은 쓰지 않는다. 캐릭터가 바뀌면 이 표만 바꾼다(DECISIONS 1).
 export const FRAMES = {
   self: [
-    (who, x) => `${who}님은 ${x} 분으로 보여요.`,
-    (who, x) => `제가 보기에 ${who}님은 ${x} 분 같아요.`,
-    (who, x) => `한마디로 ${who}님은 ${x} 분으로 읽혀요.`,
-    (who, x) => `첫눈에 ${who}님은 ${x} 분처럼 보여요.`,
+    (who, x) => `어디 보자, ${who}님은 ${x} 사람으로 보이는구먼.`,
+    (who, x) => `내 보기엔 ${who}님은 ${x} 사람 같아.`,
+    (who, x) => `허허, ${who}님은 ${x} 사람으로 읽히는구먼.`,
+    (who, x) => `가만 보니 ${who}님은 ${x} 사람처럼 보이네.`,
   ],
   // under the first sentence, which has already said the word: where it was read, then what else
   from: [
-    (word, part) => `${josa(word, "은", "는")} ${part}에서 읽었어요.`,
-    (word, part) => `${josa(word, "은", "는")} ${part}에서 보였어요.`,
-    (word, part) => `${josa(word, "은", "는")} ${josa(part, "을", "를")} 보고 말씀드린 거예요.`,
+    (word, part) => `${josa(word, "은", "는")} ${part}에서 읽었지.`,
+    (word, part) => `${josa(word, "은", "는")} ${part}에 나와 있어.`,
+    (word, part) => `${josa(word, "은", "는")} ${josa(part, "을", "를")} 보고 한 말이야.`,
   ],
   too: [
-    (a) => `${a}도 함께 느껴질 수 있어요.`,
-    (a) => `${a}도 있을 수 있어요.`,
-    (a) => `${a}도 엿보일 수 있어요.`,
+    (a) => `${a}도 같이 느껴질 수 있겠구먼.`,
+    (a) => `${a}도 있을 수 있겠어.`,
+    (a) => `${a}도 엿보일 수 있겠네.`,
   ],
   // the openings of work and love name only the subject: what is said comes from the parts that follow
-  work: [() => "돈과 일을 볼게요.", () => "일 이야기를 해 볼게요.", () => "이번엔 돈과 일이에요.", () => "일과 재물을 짚어 볼게요."],
-  love: [() => "사랑 쪽을 볼게요.", () => "마음 이야기를 해 볼게요.", () => "사람 만나는 모습을 볼게요.", () => "이번엔 사람과 사랑이에요."],
+  work: [() => "어디, 돈하고 일을 보자.", () => "일 얘기를 해 볼까.", () => "이번엔 재물하고 일이야.", () => "일복, 재물복을 짚어 보자."],
+  love: [() => "사랑 쪽을 보자.", () => "마음 얘기를 해 볼까.", () => "사람 만나는 상을 보자.", () => "이번엔 사람하고 사랑이야."],
   time: [
-    (who, s) => `${who}님은 흐름으로 보면 ${s}`,
-    (who, s) => `시기를 짚어 보면, ${who}님은 ${s}`,
-    (who, s) => `${who}님의 흐름은요, ${s}`,
-    (who, s) => `길게 놓고 보면, ${who}님은 ${s}`,
+    (who, s) => `${who}님은 흐름으로 보면, ${s}`,
+    (who, s) => `때를 짚어 보면, ${who}님은 ${s}`,
+    (who, s) => `${who}님 흐름은 말이야, ${s}`,
+    (who, s) => `길게 놓고 보면 ${who}님은 ${s}`,
   ],
   /** "코를 보니": how a part is brought up. */
   seen: [
     (n) => `${josa(n, "을", "를")} 보니`,
-    (n) => `${josa(n, "을", "를")} 살펴보니`,
-    (n) => `${josa(n, "을", "를")} 보면`,
+    (n) => `${josa(n, "을", "를")} 보아하니`,
+    (n) => `${josa(n, "을", "를")} 들여다보면`,
     (n) => `${josa(n, "을", "를")} 짚어 보면`,
   ],
-  also: ["또", "그리고", "여기에", "하나 더,"],
-  but: ["다만", "한 가지,", "그런데", "그래도"],
+  also: ["또", "그리고", "여기에", "게다가"],
+  but: ["다만", "하나 일러 두자면,", "그런데", "그래도"],
   one: [
-    (a) => `${josa(a, "이", "가")} 엿보일 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 보일 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 느껴질 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 있는 편일 수 있어요.`,
+    (a) => `${josa(a, "이", "가")} 엿보일 수 있겠구먼.`,
+    (a) => `${josa(a, "이", "가")} 보일 수도 있겠어.`,
+    (a) => `${josa(a, "이", "가")} 느껴질 수 있겠구먼.`,
+    (a) => `${josa(a, "이", "가")} 있는 편일 수도 있겠어.`,
   ],
   two: [
-    (a, b) => `${josa(a, "이", "가")} 보이고, ${b}도 함께 느껴질 수 있어요.`,
-    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 함께 보일 수 있어요.`,
-    (a, b) => `${josa(a, "과", "와")} 더불어 ${josa(b, "이", "가")} 있을 수 있어요.`,
-    (a, b) => `${a}도, ${b}도 엿보일 수 있어요.`,
+    (a, b) => `${josa(a, "이", "가")} 보이고, ${b}도 같이 느껴질 수 있겠구먼.`,
+    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 같이 보일 수도 있겠어.`,
+    (a, b) => `${josa(a, "과", "와")} 더불어 ${josa(b, "이", "가")} 있을 수도 있겠어.`,
+    (a, b) => `${a}도, ${b}도 엿보일 수 있겠네.`,
   ],
   // what a part says about work is mostly a result ("성공", "재물운"), not a temperament, so it has its
   // own wordings: "있는 편" fits a person's manner and reads wrong after these.
   workOne: [
-    (a) => `${josa(a, "이", "가")} 보일 수 있어요.`,
-    (a) => `${josa(a, "을", "를")} 기대해 볼 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 따라올 수 있어요.`,
+    (a) => `${josa(a, "이", "가")} 보일 수도 있겠어.`,
+    (a) => `${josa(a, "을", "를")} 기대해 볼 수도 있겠구먼.`,
+    (a) => `${josa(a, "이", "가")} 따라올 수도 있겠어.`,
   ],
   workTwo: [
-    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 함께 보일 수 있어요.`,
-    (a, b) => `${josa(a, "과", "와")} ${josa(b, "을", "를")} 함께 기대해 볼 수 있어요.`,
-    (a, b) => `${a}도, ${b}도 따라올 수 있어요.`,
+    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 같이 보일 수도 있겠어.`,
+    (a, b) => `${josa(a, "과", "와")} ${josa(b, "을", "를")} 같이 기대해 볼 수도 있겠구먼.`,
+    (a, b) => `${a}도, ${b}도 따라올 수 있겠구먼.`,
   ],
   mannerOne: [
-    (a) => `${josa(a, "이", "가")} 보일 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 느껴질 수 있어요.`,
+    (a) => `${josa(a, "이", "가")} 보일 수도 있겠어.`,
+    (a) => `${josa(a, "이", "가")} 느껴질 수 있겠구먼.`,
   ],
   mannerTwo: [
-    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 함께 보일 수 있어요.`,
-    (a, b) => `${a}도, ${b}도 느껴질 수 있어요.`,
+    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 같이 보일 수도 있겠어.`,
+    (a, b) => `${a}도, ${b}도 느껴질 수 있겠구먼.`,
   ],
   // what a part says about people is also mostly a thing that may come ("사람을 끄는 매력"), like work above
   loveOne: [
-    (a) => `${josa(a, "이", "가")} 보일 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 따라올 수 있어요.`,
-    (a) => `${josa(a, "이", "가")} 느껴질 수 있어요.`,
+    (a) => `${josa(a, "이", "가")} 보일 수도 있겠어.`,
+    (a) => `${josa(a, "이", "가")} 따라올 수도 있겠어.`,
+    (a) => `${josa(a, "이", "가")} 느껴질 수 있겠구먼.`,
   ],
   loveTwo: [
-    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 함께 보일 수 있어요.`,
-    (a, b) => `${a}도, ${b}도 따라올 수 있어요.`,
+    (a, b) => `${josa(a, "과", "와")} ${josa(b, "이", "가")} 같이 보일 수도 있겠어.`,
+    (a, b) => `${a}도, ${b}도 따라올 수 있겠구먼.`,
   ],
   minus: [
-    (a) => `${josa(a, "은", "는")} 조금 살펴볼 필요가 있어 보여요.`,
-    (a) => `${josa(a, "은", "는")} 한 번쯤 챙겨 보면 좋겠어요.`,
-    (a) => `${josa(a, "은", "는")} 마음에 담아 두면 좋을 수 있어요.`,
-    (a) => `${josa(a, "은", "는")} 조금 신경 써 두면 좋아 보여요.`,
+    (a) => `${josa(a, "은", "는")} 조금 살펴봐도 좋겠어.`,
+    (a) => `${josa(a, "은", "는")} 한 번쯤 챙겨 보면 좋겠어.`,
+    (a) => `${josa(a, "은", "는")} 마음에 담아 두면 좋겠구먼.`,
+    (a) => `${josa(a, "은", "는")} 조금 신경 써 두면 좋아 보여.`,
   ],
   // what to watch is first said as a reading, and the advice follows in its own line (2026-11-30):
   // "그래서" right after the good things read as if it followed from them
   watch: [
-    (part, x) => `한편 ${part}에서는 ${x}도 읽혀요.`,
-    (part, x) => `그런데 ${part}에서는 ${x}도 보일 수 있어요.`,
+    (part, x) => `한편 ${part}에서는 ${x}도 읽히는구먼.`,
+    (part, x) => `그런데 ${part}에서는 ${x}도 보일 수 있겠어.`,
   ],
   // "그래서" and "그러니" take up the line right before; the page sets the last line of an answer apart
   watchAdvice: [
-    () => "그래서 이 점은 가끔 돌아보면 좋을 수 있어요.",
-    () => "그러니 이런 면은 한 번씩 살펴보면 좋겠어요.",
-    () => "그래서 이 점은 미리 알아 두면 좋을 수 있어요.",
+    () => "그러니 이 점은 가끔 돌아보면 좋겠어.",
+    () => "그러니 이런 면은 한 번씩 살펴보면 좋겠구먼.",
+    () => "그래서 이 점은 미리 알아 두면 좋겠어.",
   ],
   nearAdvice: [
-    () => "그래서 곁의 사람들을 한 번 더 신경 써서 챙겨 주면 좋을 수 있어요.",
-    () => "그러니 곁의 사람들을 더 살뜰히 챙겨 주면 좋을 수 있어요.",
+    () => "그러니 곁의 사람들을 한 번 더 챙겨 주면 좋겠어.",
+    () => "그래서 곁에 있는 사람들을 더 살뜰히 챙기면 좋겠구먼.",
   ],
-  // advice that does not follow from the line before it starts with "끝으로" (2026-11-30)
+  // advice that does not follow from the line before it starts with "마지막으로" (2026-11-30, 말투 2026-12-08)
   balance: [
-    () => "끝으로, 지금의 균형을 편하게 지켜 가면 좋을 수 있어요.",
+    () => "마지막으로, 지금의 균형을 편하게 지켜 가면 좋겠어.",
   ],
   // work: the strength is brought up first, then the advice about it
-  seeAlso: [(part, a) => `여기에 ${part}에서는 ${a}도 보여요.`],
+  seeAlso: [(part, a) => `여기에 ${part}에서는 ${a}도 보이는구먼.`],
   strengthAdvice: [
-    () => "그래서 이 강점을 살릴 수 있는 자리를 고르면 좋을 수 있어요.",
-    () => "그러니 이 강점을 쓸 기회가 많은 쪽을 눈여겨보면 좋을 수 있어요.",
+    () => "그러니 이 강점을 살릴 자리를 고르면 좋겠어.",
+    () => "그래서 이 강점을 쓸 일이 많은 쪽을 눈여겨보면 좋겠구먼.",
   ],
   ownWay: [
-    () => "끝으로, 내 방식이 통하는 자리를 고르면 좋을 수 있어요.",
+    () => "마지막으로, 내 방식이 통하는 자리를 고르면 좋겠어.",
   ],
   pace: [
-    () => "끝으로, 상대의 속도를 잘 살펴 맞춰 가면 좋을 수 있어요.",
-    () => "끝으로, 상대의 속도를 살피며 함께 걸어가면 좋을 수 있어요.",
+    () => "마지막으로, 상대 속도를 잘 살펴 맞춰 가면 좋겠어.",
+    () => "마지막으로, 상대 걸음을 살피며 같이 걸어가면 좋겠구먼.",
   ],
   period: [
-    (label, a) => `${label}에는 ${josa(a, "이", "가")} 따를 수 있어요.`,
-    (label, a) => `${label}에 ${josa(a, "이", "가")} 찾아올 수 있어요.`,
-    (label, a) => `${label}에는 ${josa(a, "이", "가")} 보일 수 있어요.`,
-    (label, a) => `${label}에 ${josa(a, "이", "가")} 함께할 수 있어요.`,
+    (label, a) => `${label}에는 ${josa(a, "이", "가")} 따를 수도 있겠어.`,
+    (label, a) => `${label}에 ${josa(a, "이", "가")} 찾아올 수 있겠구먼.`,
+    (label, a) => `${label}에는 ${josa(a, "이", "가")} 보일 수도 있겠어.`,
+    (label, a) => `${label}에 ${josa(a, "이", "가")} 함께할 수 있겠구먼.`,
   ],
   evenTime: [
-    () => "어느 한 시기에 크게 몰리지 않고 고르게 흘러갈 수 있어요.",
-    () => "특별히 한 때에 쏠리기보다 두루 이어질 수 있어요.",
+    () => "어느 한때에 크게 몰리지 않고 고르게 흘러갈 수 있겠어.",
+    () => "한때에 쏠리기보다 두루 이어질 수도 있겠구먼.",
   ],
   build: [
-    () => "끝으로, 지금 할 수 있는 것부터 차근차근 쌓아 두면 좋을 수 있어요.",
-    () => "끝으로, 서두르기보다 하나씩 준비해 두면 좋을 수 있어요.",
-    () => "끝으로, 지금의 작은 준비를 이어 가면 좋을 수 있어요.",
+    () => "마지막으로, 지금 할 수 있는 것부터 차근차근 쌓아 두면 좋겠어.",
+    () => "마지막으로, 서두르지 말고 하나씩 준비해 두면 좋겠구먼.",
+    () => "마지막으로, 지금 하는 작은 준비를 꾸준히 이어 가면 좋겠어.",
   ],
   // 인연 from the two parts of the first sentence (bond.js)
   bondFit: [
-    (word, who, x) => `${josa(word, "이", "가")} 돋보이는 ${who}님은 ${x} 사람과 편할 수 있어요.`,
-    (word, who, x) => `${josa(word, "이", "가")} 돋보이는 ${who}님은 ${x} 사람을 만나면 편할 수 있어요.`,
-    (word, who, x) => `${josa(word, "이", "가")} 돋보이는 ${who}님 곁에는 ${x} 사람이 잘 어울릴 수 있어요.`,
+    (word, who, x) => `${josa(word, "이", "가")} 돋보이는 ${who}님은 ${x} 사람하고 편할 수 있겠어.`,
+    (word, who, x) => `${josa(word, "이", "가")} 돋보이는 ${who}님은 ${x} 사람을 만나면 편할 수 있겠구먼.`,
+    (word, who, x) => `${josa(word, "이", "가")} 돋보이는 ${who}님 곁에는 ${x} 사람이 잘 어울릴 수도 있겠어.`,
   ],
   // the hard moment comes from the second standing-out part, so that part is named first
   bondRough: [
-    (part, x) => `그런데 ${josa(part, "을", "를")} 보면, ${x}는 힘들어질 수 있어요.`,
-    (part, x) => `다만 ${josa(part, "을", "를")} 보면, ${x}는 마음이 지칠 수 있어요.`,
+    (part, x) => `그런데 ${josa(part, "을", "를")} 보면, ${x}는 힘들어질 수도 있겠어.`,
+    (part, x) => `다만 ${josa(part, "을", "를")} 보면, ${x}는 마음이 지칠 수 있겠구먼.`,
   ],
-  bondAdvice: [(how) => `그러니 그럴 땐 ${how} 좋을 수 있어요.`, (how) => `그래서 그럴 땐 ${how} 도움이 될 수 있어요.`],
+  bondAdvice: [(how) => `그러니 그럴 땐 ${how} 좋을 수 있겠어.`, (how) => `그래서 그럴 땐 ${how} 한결 나을 수도 있겠구먼.`],
   fit: [
-    (who, x) => `${who}님은 ${x} 사람과 잘 맞는 분으로 보여요.`,
-    (who, x) => `${who}님 곁에는 ${x} 사람이 잘 어울려 보여요.`,
-    (who, x) => `${who}님과 합이 좋아 보이는 건 ${x} 사람이에요.`,
-    (who, x) => `${who}님은 ${x} 사람을 만나면 잘 맞을 수 있어요.`,
+    (who, x) => `${who}님은 ${x} 사람하고 잘 맞는 사람으로 보이는구먼.`,
+    (who, x) => `${who}님 곁에는 ${x} 사람이 잘 어울려 보이네.`,
+    (who, x) => `${who}님하고 합이 좋아 보이는 건 ${x} 사람이야.`,
+    (who, x) => `${who}님은 ${x} 사람을 만나면 잘 맞을 수 있겠어.`,
   ],
   clash: [
-    (x, why) => `반대로 ${x} 사람과는 부딪힐 수 있어요. ${why}`,
-    (x, why) => `한편 ${x} 사람과는 삐걱거릴 수 있어요. ${why}`,
-    (x, why) => `조심할 쪽도 있어요. ${x} 사람과는 엇갈릴 수 있어요. ${why}`,
+    (x, why) => `반대로 ${x} 사람하고는 부딪힐 수도 있겠어. ${why}`,
+    (x, why) => `한편 ${x} 사람하고는 삐걱거릴 수도 있어. ${why}`,
+    (x, why) => `조심할 쪽도 있지. ${x} 사람하고는 엇갈릴 수 있겠구먼. ${why}`,
   ],
   start: [
-    () => "끝으로, 처음에는 서로의 속도부터 맞춰 보면 좋을 수 있어요.",
-    () => "끝으로, 초반에는 서로의 걸음을 천천히 맞춰 보면 좋을 수 있어요.",
+    () => "마지막으로, 처음엔 서로 속도부터 맞춰 보면 좋겠어.",
+    () => "마지막으로, 처음엔 서로 걸음을 천천히 맞춰 보면 좋겠구먼.",
   ],
 };
 /** One of a list, not the same one again until all were used (per reading, so per visitor). */
