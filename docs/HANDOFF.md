@@ -13,7 +13,7 @@
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
 | 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음). `api.js`에서 내보낸다. 끝나는 조건(`done`, `time`, `cut`, `failed`, `stopped`), 실행기의 시간 제한과 화면의 `measureHardLimitMs`, `failed`의 `reason`은 CONTRACT.md 2절 "카메라 실행기"가 기준이다(여기에 다시 적지 않는다). 또 같은 `<video>`로 다시 찍어도 앞 촬영이 새 촬영을 끊지 않는다(PR #15). 마감 뒤 판독 오류는 버린다(PR #16) |
 | 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
-| 풀이 말투와 순서 | 무당 할머니 반말(PR #19, DECISIONS 1). "나는 어떤 사람?" 답은 잰 부위와 거기서 읽은 말을 먼저 대고, 마지막에 "다 모아 보면 ○○한 사람"으로 모은다(PR #20). 첫 문장이 눈 크기와 광대에 쏠리던 것은 줄였다(`talk/lead.js` `TYPICAL`, 중간전시 기록에서 한 사람씩 세어 그 네 이름의 몫 44 → 19%, PR #20, #21). 자세한 숫자는 KNOWN_ISSUES 1, 2 |
+| 풀이 말투와 순서 | 무당 할머니 반말(PR #19, DECISIONS 1). "나는 어떤 사람?" 답은 두드러진 부위가 있으면 그 부위와 거기서 읽은 말을 먼저 대고, 이어서 "다 모아 보면 ○○한 사람"으로 모은 뒤 살펴볼 점과 조언으로 끝낸다(PR #20). 두드러진 부위가 없으면 전처럼 사람됨 문장으로 시작한다. 첫 문장이 눈 크기와 광대에 쏠리던 것은 줄였다(`talk/lead.js` `TYPICAL`, 중간전시 기록에서 한 사람씩 세어 그 네 이름의 몫 44 → 19%, PR #20, #21). 자세한 숫자는 KNOWN_ISSUES 1, 2 |
 | 풀이 확인 화면 | 카메라 시험 페이지의 "풀이 경로": 관객이 듣는 답을 줄마다 근거 부위와 값과 함께 보여 준다(PR #18, `tools/reading-path.mjs`, KNOWN_ISSUES 5) |
 | 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
 | PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). 같은 저장소 브랜치에서 저장소 주인 계정(kimmingi1)이 `main`으로 연 PR 중 `claude/*`는 Codex가, `codex/*`는 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 다른 계정이 연 PR, fork에서 온 PR, 초안 PR, 다른 이름의 브랜치는 검토하지 않는다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
@@ -209,5 +209,5 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] host: 측정 단계에서 `runCamera`(`api.js`에서 가져옴), 화면 시간 제한에 `run.cut()`, `failed`면 다시 찍기(PR #14, `public/js/character/webcam.js`). 실물 웹캠으로는 아직 확인 전
 - [ ] 웹캠 촬영 다듬기(PR #14에 Claude가 남긴 제안): 화면 시간 제한(`measureHardLimitMs`)이 권한 대기 중에도 돌아 `failed`/`none` 안내가 실제 이유와 어긋날 수 있음, `ADVICE`에 `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown` 안내가 없음
 - [ ] 촬영 안내 대사: `onFrame`의 `report.reason`, `report.nextZone`, `face`를 관상가의 말과 몸짓으로
-- [ ] 상황 대사(`public/js/lines.js`)와 웹캠 안내(`webcam.js`)를 풀이와 같은 말투(무당 할머니 반말, DECISIONS 1)로 맞추기. PR #19가 병합되어 지금은 풀이만 반말이고 대사와 안내는 존댓말이라 한 캐릭터 안에서 말투가 섞인다(급함). 또 PR #20부터 "나는 어떤 사람?" 답의 첫 줄은 여는 말과 부위로 시작하고 머리말 문장은 둘째나 셋째 줄에 온다. 머리말이 필요하면 `utterance.memo[0]`이나 `reading.headline`을 쓴다
+- [ ] 상황 대사(`public/js/lines.js`)와 웹캠 안내(`webcam.js`)를 풀이와 같은 말투(무당 할머니 반말, DECISIONS 1)로 맞추기. PR #19가 병합되어 지금은 풀이만 반말이고 대사와 안내는 존댓말이라 한 캐릭터 안에서 말투가 섞인다(급함). 또 PR #20부터 "나는 어떤 사람?" 답은 근거로 댈 부위가 있으면 그것을 먼저 말하므로, 머리말 문장이 몇 번째 줄에 오는지는 얼굴마다 다르다. 화면에 보일 머리말은 줄 번호로 고르지 말고 `reading.headline`이나 `utterance.memo[0]`에서 가져온다
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
