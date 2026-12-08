@@ -11,8 +11,10 @@
 | 두 화면(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 노트북 웹캠 촬영과 엔진 풀이가 분석 화면까지 이어짐(PR #14, 실물 웹캠으로는 아직 확인 전). 웹캠으로 해 보려면 저장소 맨 위를 정적 서버로 띄우고 `public/character.html?camera=1`(또는 `public/index.html`의 "웹캠 체험 열기")을 연 뒤 "분석 창 열기"를 누른다(두 창 모두 `?camera=1`이어야 웹캠 세션과 그 전용 통신 채널을 쓴다). `?dev=1`, `?auto=1`만 붙이면 예전 데모가 열린다. 브라우저는 보안 주소에서만 웹캠을 연다: 서버를 띄운 노트북에서는 `http://localhost:<포트>`로 열고, 다른 기기에서는 HTTPS 주소(예: GitHub Pages `https://kimmingi1.github.io/gwansanga/public/character.html?camera=1`)로 연다. `http://<LAN IP>`로는 화면만 열리고 웹캠은 막힌다. 마이크(음성 대화)는 아직 |
 | 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, `main`에 병합됨). 이 저장소 경로로 고쳤고 시험이 돈다 |
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
-| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음). `api.js`에서 내보낸다. 끝나는 조건(`done`, `time`, `cut`, `failed`, `stopped`), 실행기의 시간 제한과 화면의 `measureHardLimitMs`, `failed`의 `reason`은 CONTRACT.md 2절 "카메라 실행기"가 기준이다(여기에 다시 적지 않는다). 또 같은 `<video>`로 다시 찍어도 앞 촬영이 새 촬영을 끊지 않는다(PR #15). 마감 뒤 판독 오류를 버리는 것은 #16에 있다(아직 열림) |
+| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음). `api.js`에서 내보낸다. 끝나는 조건(`done`, `time`, `cut`, `failed`, `stopped`), 실행기의 시간 제한과 화면의 `measureHardLimitMs`, `failed`의 `reason`은 CONTRACT.md 2절 "카메라 실행기"가 기준이다(여기에 다시 적지 않는다). 또 같은 `<video>`로 다시 찍어도 앞 촬영이 새 촬영을 끊지 않는다(PR #15). 마감 뒤 판독 오류는 버린다(PR #16) |
 | 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
+| 풀이 말투와 순서 | 무당 할머니 반말(PR #19, DECISIONS 1). "나는 어떤 사람?" 답은 두드러진 부위가 있으면 그 부위와 거기서 읽은 말을 먼저 대고, 이어서 "다 모아 보면 ○○한 사람"으로 모은 뒤 살펴볼 점과 조언으로 끝낸다(PR #20). 두드러진 부위가 없으면 전처럼 사람됨 문장으로 시작한다. 첫 문장이 눈 크기와 광대에 쏠리던 것은 줄였다(`talk/lead.js` `TYPICAL`, 중간전시 기록에서 한 사람씩 세어 그 네 이름의 몫 44 → 19%, PR #20, #21). 자세한 숫자는 KNOWN_ISSUES 1, 2 |
+| 풀이 확인 화면 | 카메라 시험 페이지의 "풀이 경로": 관객이 듣는 답을 줄마다 근거 부위와 값과 함께 보여 준다(PR #18, `tools/reading-path.mjs`, KNOWN_ISSUES 5) |
 | 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
 | PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). 같은 저장소 브랜치에서 저장소 주인 계정(kimmingi1)이 `main`으로 연 PR 중 `claude/*`는 Codex가, `codex/*`는 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 다른 계정이 연 PR, fork에서 온 PR, 초안 PR, 다른 이름의 브랜치는 검토하지 않는다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
 | 데이터·이벤트 규격(`src/contract/`) | 만듦. 지금 화면이 쓰는 메시지(`hello`, `state`, `event`)는 그대로 |
@@ -23,7 +25,7 @@
 
 새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
 
-열린 것 (2026-12-08): #16(`claude/camera-runner-followup`, 카메라 실행기 후속. #15가 병합된 뒤 push한 리뷰 반영분), 이 문서를 고치는 PR(#17, `claude/handoff-camera-api`), #18(`claude/reading-path`, 풀이 경로 확인 화면, KNOWN_ISSUES 5), #19(`claude/grandma-voice`, 풀이 문장을 무당 할머니 말투로).
+열린 것 (2026-12-08): 없음.
 
 병합된 것:
 
@@ -42,6 +44,14 @@
 | #13 | `claude/handoff-posecompare` | 웃는 얼굴 비교를 넣지 않기로 한 결정, 이 문서를 병합 뒤 상태로 |
 | #14 | `codex/exhibit-webcam` | 노트북 웹캠 촬영을 전시 분석 화면에 연결(촬영 안내, 진행률, 권한 오류 뒤 다시 찍기, 분석 창 새로고침 복원, 주제 선택) |
 | #15 | `claude/camera-api` | 카메라 함수를 `api.js`에서 내보내기, 장면이 모자라면 `failed`, 시간 제한을 실제 시각으로, 시험 페이지 고침(Codex 리뷰 여러 차례 반영) |
+| #16 | `claude/camera-runner-followup` | 마감 뒤 판독 오류는 버리기, 연속 촬영은 카메라가 열린 뒤에만 끊기 |
+| #17 | `claude/handoff-camera-api` | 이 문서를 #14, #15 뒤 상태로, `.github/**`를 공유 파일로, 풀이 말투 결정(DECISIONS 1) |
+| #18 | `claude/reading-path` | 풀이 경로 확인(KNOWN_ISSUES 5) |
+| #19 | `claude/grandma-voice` | 풀이 문장을 무당 할머니 반말로 |
+| #20 | `claude/evidence-first` | 근거를 먼저 대는 순서, 첫 문장 쏠림 줄이기(KNOWN_ISSUES 1, 2) |
+| #21 | `claude/mouth-baseline` | 입꼬리 기준값은 맞음을 확인하고 쏠림 숫자를 바로잡음(Codex 리뷰 반영) |
+
+#16~#21은 2026-12-08 사람이 채팅에서 병합을 맡겨 Claude가 병합했다(Codex 리뷰를 반영하거나 반영하지 않는 이유를 단 뒤. #20은 리뷰가 달리기 전에 병합됨).
 
 **겹쳐 쌓은 PR 병합 주의.** #2는 #1 위에, #3은 #2 위에 쌓여 있었다. #1을 병합해도 GitHub가 #2의 기준을 `main`으로 바꾸지 않아서(기준 브랜치를 지우지 않으면 바뀌지 않는다) #2, #3이 중간 브랜치에 병합됐고, #4로 다시 `main`에 옮겼다. 앞으로 PR을 겹쳐 쌓으면, 앞 PR을 병합한 뒤 다음 PR의 기준을 `main`으로 바꾸고(제목 옆 Edit) 병합한다.
 
@@ -164,7 +174,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] PR #6, #7 병합, Pages를 `main`으로 옮김(2026-12-07)
 - [x] PR #8, #9, #11 병합(2026-12-07)
 - [x] PR #13, #14, #15 병합(2026-12-07~08)
-- [ ] #16 병합(카메라 실행기 후속)
+- [x] #16 병합(카메라 실행기 후속)
 - [x] `.github/**`(자동 리뷰)의 주인: **공유**(2026-12-08 사람이 정함). AGENTS.md 2절에 적고, 이미 Codex 몫인 `public/js/character/**`도 함께 옮김
 - [x] 자동 리뷰 첫 실행 확인: Claude 쪽은 #11, Codex 쪽은 #12(시험)와 새 구조(`workflow_run`)로 #9에서 리뷰가 붙음(2026-12-07)
 - [ ] 3D 스캐너 기종과 출력 형식
@@ -173,15 +183,15 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 
 - [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로 확인함(PR #6)
 - [x] 웃는 얼굴 비교(`PoseCompare`): **넣지 않는다**(2026-12-07, 사람이 정함). 중간전시 기록 108건으로 웃는 얼굴 값(`smileLift`, `smileWiden`)과 턱 힘주기 값을 넣고 뺐을 때 첫 문장과 다섯 주제의 답이 한 건도 바뀌지 않았다. 그 값을 쓰는 문장(`extras.js`)은 옛 카드 풀이에만 이어져 있고 관상가의 답(`Utterance`)에는 닿지 않는다. 촬영이 몇 초 짧아지고 안내 단계가 하나 준다. 코드(`capture.js`의 `PoseCompare`)는 남겨 둔다. 관상가 말투로 다시 쓰면서 "웃을 때 인상" 같은 말을 넣고 싶으면 그때 붙인다. 참고: 실제 기록의 `smileLift`는 평균 4.2, 편차 2.1로 어림 기준(`POSED_CALIBRATION` 4.0, 2.0)과 거의 같다
-- [ ] 풀이 문장을 관상가 말투로 다시 쓰기: 말투는 정함(DECISIONS 1, 2026-12-08). 무당 할머니 반말, 가능성 표현은 그대로. 바꾼 코드(`talk/spoken.js` `FRAMES`)는 PR #19에 있다(아직 열림, 병합되면 체크). `Utterance` 모양과 근거 순서는 그대로
-- [ ] 발화 순서: 근거(잰 부위와 값)를 먼저 대고 풀이를 잇는 순서로 바꿀지 보기(KNOWN_ISSUES 1, 2). 말투 바꾸기(#19)와 따로 남긴다. 첫 문장이 눈 크기와 광대에 쏠리는 문제(KNOWN_ISSUES 2)도 함께 본다
+- [x] 풀이 문장을 관상가 말투로 다시 쓰기: 무당 할머니 반말, 가능성 표현은 그대로(PR #19). `Utterance` 모양은 그대로
+- [x] 발화 순서: "나는 어떤 사람?" 답이 근거(잰 부위와 읽은 말)를 먼저 대고 풀이로 모은다(PR #20). 첫 문장이 눈 크기와 광대에 쏠리던 것도 줄였다(PR #20, #21). 사람이 Claude에게 정하라고 맡김(2026-12-08)
 - [x] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 실제 기록으로도 틀리게 말하기보다 먼저 말하는 부위(주로 두 번째)가 바뀐다. 눈꼬리 `REPEAT`만 고치고 첫 문장 고르기는 그대로(사람이 정함, PR #8). 연속 촬영 기록이 더 오면 `tools/real-repeats.mjs`와 함께 다시 본다. 반대로 말한 한 건(얼굴 폭이 다르게 잡힌 것으로 보임)이 또 나오면 측정 쪽을 본다
 - [x] 카메라 함수를 `api.js`에서 내보내고, 장면이 모자라면 `failed`로 끝내기(Codex가 #14에서 부탁함, PR #15, 후속 #16)
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
 - [ ] 기준값 재계산(KNOWN_ISSUES 4). 데이터는 받았지만 140건은 이미 반영돼 있고 새 기록은 9건뿐이라 미룸. 전시 기록이 더 쌓이면 한다. `engine.test.html`의 알려진 실패 2개도 이때
 - [ ] Codex가 두 화면 데모에 쓸 샘플 얼굴(값 묶음)을 부탁하면 만들기
 - [ ] 3D 스캐너 연동(기종이 정해지면)
-- [ ] 측정 확인 화면: 관객이 듣는 풀이 경로를 그대로 보여 주기(KNOWN_ISSUES 5). 화면 꾸밈은 Codex와 나눔
+- [x] 측정 확인 화면: 관객이 듣는 풀이 경로를 그대로 보여 주기(KNOWN_ISSUES 5). 카메라 시험 페이지의 "풀이 경로"(PR #18). 전시 화면에 넣을지와 꾸밈은 Codex와 나눔
 
 ### Codex
 
@@ -199,5 +209,5 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] host: 측정 단계에서 `runCamera`(`api.js`에서 가져옴), 화면 시간 제한에 `run.cut()`, `failed`면 다시 찍기(PR #14, `public/js/character/webcam.js`). 실물 웹캠으로는 아직 확인 전
 - [ ] 웹캠 촬영 다듬기(PR #14에 Claude가 남긴 제안): 화면 시간 제한(`measureHardLimitMs`)이 권한 대기 중에도 돌아 `failed`/`none` 안내가 실제 이유와 어긋날 수 있음, `ADVICE`에 `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown` 안내가 없음
 - [ ] 촬영 안내 대사: `onFrame`의 `report.reason`, `report.nextZone`, `face`를 관상가의 말과 몸짓으로
-- [ ] 상황 대사(`public/js/lines.js`)와 웹캠 안내(`webcam.js`)를 풀이와 같은 말투(무당 할머니 반말, DECISIONS 1)로 맞추기. 지금은 풀이도 대사도 존댓말이다. PR #19가 병합되면 풀이만 반말이 되어 한 캐릭터 안에서 말투가 섞인다
+- [ ] 상황 대사(`public/js/lines.js`)와 웹캠 안내(`webcam.js`)를 풀이와 같은 말투(무당 할머니 반말, DECISIONS 1)로 맞추기. PR #19가 병합되어 지금은 풀이만 반말이고 대사와 안내는 존댓말이라 한 캐릭터 안에서 말투가 섞인다(급함). 또 PR #20부터 "나는 어떤 사람?" 답은 근거로 댈 부위가 있으면 그것을 먼저 말하므로, 머리말 문장이 몇 번째 줄에 오는지는 얼굴마다 다르다. 화면에 보일 머리말은 줄 번호로 고르지 말고 `reading.headline`이나 `utterance.memo[0]`에서 가져온다
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
