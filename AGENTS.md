@@ -19,8 +19,8 @@
 자세한 목록은 `docs/HANDOFF.md` "파일 소유". 요약:
 
 - **Claude 소유**: `src/engine/**`(vendor 제외), `src/scanner/**`(만들 때), `tests/legacy/**`, `tests/camera-runner.test.*`, `tools/**`, `docs/MIGRATION.md`, `docs/KNOWN_ISSUES.md`
-- **Codex 소유**: `public/character.html`, `public/analysis.html`, `public/css/**`, `public/js/host.js`, `public/js/lines.js`, `public/js/sample.js`, `public/js/dev.js`, `public/assets/**`, `src/character/**`(만들 때)
-- **공유**(둘 다 확인하는 PR로만 바꾼다): `src/contract/**`, `docs/CONTRACT.md`, `public/js/bus.js`, `public/js/flow.js`, `public/js/config.js`, `tests/contract.test.mjs`, `tests/flow.test.mjs`, `tests/sync.e2e.mjs`, `AGENTS.md`, `CLAUDE.md`, `docs/HANDOFF.md`, `docs/DECISIONS.md`, `README.md`
+- **Codex 소유**: `public/character.html`, `public/analysis.html`, `public/css/**`, `public/js/host.js`, `public/js/lines.js`, `public/js/sample.js`, `public/js/dev.js`, `public/js/character/**`, `public/assets/**`, `src/character/**`(만들 때)
+- **공유**(둘 다 확인하는 PR로만 바꾼다): `src/contract/**`, `docs/CONTRACT.md`, `public/js/bus.js`, `public/js/flow.js`, `public/js/config.js`, `tests/contract.test.mjs`, `tests/flow.test.mjs`, `tests/sync.e2e.mjs`, `AGENTS.md`, `CLAUDE.md`, `docs/HANDOFF.md`, `docs/DECISIONS.md`, `README.md`, `.github/**`(PR 교차 자동 리뷰. 2026-12-08 사람이 정함)
 - **고치지 않음**: `src/engine/vendor/**`(MediaPipe, 약 18MB. 바꿀 때마다 저장소가 커진다), `public/fonts/**`(라이선스 파일 포함 원본), `src/engine/IMPORTED_FROM.txt`, `docs/legacy/**`(옛 기록)
 
 상대 소유 파일을 고쳐야 하면 직접 고치지 말고 PR 설명이나 이슈에 "무엇을 왜"를 적어 부탁한다. Codex는 엔진을 `src/engine/api.js`로만 부르고, 엔진 안쪽 파일을 직접 import하지 않는다.

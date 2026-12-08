@@ -65,7 +65,7 @@
 ## 4. 프로젝트 구조
 
 ```
-.github/workflows/   PR 교차 자동 리뷰                              (AGENTS.md 2절 목록에 아직 없음, 사람이 정함)
+.github/workflows/   PR 교차 자동 리뷰                              공유(2026-12-08 사람이 정함)
 .nojekyll            GitHub Pages가 파일을 그대로 내보내게          Claude
 AGENTS.md            AI 협업 규칙(역할, 파일 소유, 브랜치)        공유
 CLAUDE.md            Claude용 (AGENTS.md를 불러옴)                 공유
@@ -88,7 +88,7 @@ public/              전시 화면 (브라우저 두 창)
   js/lines.js        상황 대사(임시)                                Codex
   js/sample.js       샘플 분석(엔진 연결 뒤 지움)                    Codex
   js/dev.js          개발용 조작판                                  Codex
-  js/character/      웹캠 촬영(webcam.js), 전시 진행(exhibit-session.js)  Codex (5절. AGENTS.md 2절 요약에는 아직 없음)
+  js/character/      웹캠 촬영(webcam.js), 전시 진행(exhibit-session.js)  Codex
 src/
   contract/          schema.js(데이터), events.js(메시지)           공유
   engine/            관상 엔진                                      Claude
@@ -120,6 +120,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 ### 공유: 고칠 수 있지만 `contract:` PR로 따로, 둘 다 확인
 
 - `src/contract/schema.js`, `src/contract/events.js`, `docs/CONTRACT.md`
+- `.github/**`(PR 교차 자동 리뷰 워크플로. 바꾸면 리뷰 비용과 비밀값 노출 범위가 달라지므로 사람도 확인한다)
 - `public/js/bus.js`, `public/js/flow.js`, `public/js/config.js`(주제 목록은 `schema.js` TOPICS와 같아야 한다. 시간 값은 Codex가 조정해도 되지만 같은 PR 설명에 적는다)
 - `tests/contract.test.mjs`, `tests/flow.test.mjs`, `tests/sync.e2e.mjs`
 - `AGENTS.md`, `CLAUDE.md`, `docs/HANDOFF.md`, `docs/DECISIONS.md`, `README.md`
@@ -164,7 +165,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] PR #8, #9, #11 병합(2026-12-07)
 - [x] PR #13, #14, #15 병합(2026-12-07~08)
 - [ ] #16 병합(카메라 실행기 후속)
-- [ ] `.github/**`(자동 리뷰)의 주인 정하기(AGENTS.md 2절에 없음). 정하면 `contract:` PR로 AGENTS.md에 적는다. 그때 이 문서 5절에서 이미 Codex 몫인 `public/js/character/**`도 AGENTS.md 2절 요약에 함께 옮긴다
+- [x] `.github/**`(자동 리뷰)의 주인: **공유**(2026-12-08 사람이 정함). AGENTS.md 2절에 적고, 이미 Codex 몫인 `public/js/character/**`도 함께 옮김
 - [x] 자동 리뷰 첫 실행 확인: Claude 쪽은 #11, Codex 쪽은 #12(시험)와 새 구조(`workflow_run`)로 #9에서 리뷰가 붙음(2026-12-07)
 - [ ] 3D 스캐너 기종과 출력 형식
 
