@@ -1,4 +1,4 @@
-import { runCamera } from "../../../src/engine/camera-runner.js";
+import { runCamera } from "../../../src/engine/api.js";
 import { TIMING } from "../config.js";
 
 const DIRECTION = {
@@ -26,6 +26,7 @@ export function createWebcamCapture(video, showLine) {
     let lastUpdate = -Infinity;
 
     const finished = (async () => {
+      let result;
       try {
         showLine("웹캠 접근을 허용하고 정면을 보세요.");
         run = runCamera({
@@ -39,22 +40,21 @@ export function createWebcamCapture(video, showLine) {
             publishProgress({ progress, nextZone, reason });
           },
         });
-        const timeout = new Promise((resolve) => {
-          deadline = setTimeout(() => {
-            if (run.session.frames > 0) run.cut();
-            else {
-              run.stop();
-              resolve({ measurement: null });
-            }
-          }, TIMING.measureHardLimitMs);
-        });
-        const { measurement } = await Promise.race([run.finished, timeout]);
-        return measurement?.frames && !measurement.quality.reasons.includes("few-frames") ? measurement : null;
+        deadline = setTimeout(() => run.cut(), TIMING.measureHardLimitMs);
+        result = await run.finished;
       } catch (error) {
         throw new Error(ERROR[error.name] ?? "촬영을 준비하지 못했습니다. 다시 시도해 주세요.", { cause: error });
       } finally {
         clearTimeout(deadline);
       }
+      const { outcome, measurement, reason } = result;
+      if (outcome === "failed") {
+        const advice = ADVICE[reason];
+        throw new Error(advice
+          ? `${advice} 다시 촬영해 주세요.`
+          : "얼굴을 충분히 측정하지 못했습니다. 다시 촬영해 주세요.");
+      }
+      return measurement;
     })();
 
     return {
