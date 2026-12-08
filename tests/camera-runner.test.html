@@ -97,7 +97,7 @@ const showPath = () => {
   const topic = $("topic").value;
   if (!shown.answers.has(topic)) shown.answers.set(topic, engine.answer(shown.reading, topic));
   const path = readingPath(shown.reading, shown.answers.get(topic));
-  $("pathHead").textContent = `첫 문장: ${path.headline} · 신뢰도 ${path.confidence} · 두드러진 부위: ${path.top.map((p) => p.part).join(", ")}`;
+  $("pathHead").textContent = `풀이 요약(Reading.headline): ${path.headline} · 신뢰도 ${path.confidence} · 두드러진 부위: ${path.top.map((p) => p.part).join(", ")}`;
   $("path").replaceChildren(...path.lines.map((line) => {
     const li = document.createElement("li");
     li.append(line.text);
@@ -176,6 +176,7 @@ $("repeat").onclick = async () => {
   const times = Math.min(20, Math.max(2, Number($("times").value) || 5));
   const runs = [];
   busy(true);
+  shown = null; showPath(); // 앞의 한 번 찍은 풀이 경로를 연속 촬영 결과와 섞어 보이지 않게
   repeating = true; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = "";
   let failure = null; // 오류(콘텐츠를 못 불러옴, 카메라를 못 엶 등)면 그 내용을 남겨 보여 준다
   try {
