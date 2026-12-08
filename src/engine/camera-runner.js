@@ -1,12 +1,12 @@
 // 카메라 실행기: 카메라를 열고 MediaPipe FaceLandmarker를 프레임마다 돌려, 그 결과를 측정(session.addFrame)에 넣는다.
-// 화면 쪽(Codex)은 이 파일의 prepareCamera와 runCamera만 부르면 된다. 촬영 안내 대사와 그림은 화면 쪽 몫이고,
-// 여기서는 프레임마다 FrameReport(무엇이 왜 안 됐는지, 다음 방향)와 얼굴 위치만 알려 준다.
+// 화면 쪽(Codex)은 prepareCamera와 runCamera를 api.js에서 가져다 쓴다(이 파일을 직접 import하지 않는다).
+// 촬영 안내 대사와 그림은 화면 쪽 몫이고, 여기서는 프레임마다 FrameReport(무엇이 왜 안 됐는지, 다음 방향)와
+// 얼굴 위치만 알려 준다. 측정을 쓸 수 있는지(failed)도 여기서 정한다.
 //
-//   import { createEngine, loadPartsContent } from "../../src/engine/api.js";
-//   import { prepareCamera, runCamera } from "../../src/engine/camera-runner.js";
+//   import { createEngine, loadPartsContent, prepareCamera, runCamera } from "../../src/engine/api.js";
 //   await prepareCamera();                                   // 첫 손님 전에 모델을 한 번 읽어 둔다
 //   const run = runCamera({ engine, video, onFrame: ({ report, face }) => ... });
-//   const { outcome, measurement } = await run.finished;     // outcome: done | time | cut | stopped
+//   const { outcome, measurement, reason } = await run.finished; // outcome: done | time | cut | failed | stopped
 //   run.cut();                                                // 화면 쪽 시간 제한: 모은 데까지로 끝내기
 //   run.stop();                                               // 손님이 떠나면(측정 결과 없음)
 //
@@ -24,7 +24,7 @@ const VENDOR = new URL("./vendor/mediapipe/", import.meta.url).href;
 /** 촬영 조건. capture-room.js의 STRICT, 중간전시 app-v3.js captureOptions()와 같다. */
 export const STRICT = { maxPitch: 8, maxPitchDown: 20, maxRoll: 15, maxCenterOffset: 0.12, minFaceFill: 0.36, maxFaceFill: 0.55, limits: { smile: 0.2, jawOpen: 0.08, blink: 0.4, frown: 0.25 } };
 const TIME_LIMIT_MS = 40000; // ARTIFICIAL: 얼굴을 처음 본 뒤 이만큼 지나면 모은 것으로 끝낸다(capture-room.js와 같음)
-const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때
+const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때. 모자라면 failed(측정을 풀이에 쓰지 않음)
 const LIGHT_EVERY_MS = 500; // ARTIFICIAL: 화면 밝기를 재는 간격
 const CAMERA = { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" };
 
@@ -115,15 +115,27 @@ function faceOf(landmarks, width, height) {
  * 다음 카메라 장면까지 기다린다. 화면 갱신(requestAnimationFrame, 60~120Hz)마다 재면 카메라(보통 30fps)의 같은
  * 장면을 두세 번 세어, 프레임 수로 정한 한도(capture.js zoneTimeoutFrames, maxFrames)에 너무 일찍 닿는다
  * (2026-12-06 진짜 얼굴 시험: 6.5초에 397장, 오른쪽을 보기 전에 끝남). 새 장면이 나올 때만 깨어나게 한다.
+ * cancelled()가 참이 되면 기다리기를 그만둔다(촬영이 끝난 뒤 화면 갱신마다 헛돌지 않게). 돌려주는 함수의
+ * cancel()은 걸어 둔 requestVideoFrameCallback을 거둔다(장면이 끊긴 채 촬영을 되풀이해도 콜백이 쌓이지 않게).
  */
-export function videoFrames(video) {
-  if (typeof video?.requestVideoFrameCallback === "function") return () => new Promise((r) => video.requestVideoFrameCallback(() => r()));
+export function videoFrames(video, cancelled = () => false) {
+  if (typeof video?.requestVideoFrameCallback === "function") {
+    let id = null;
+    const next = () => new Promise((r) => {
+      if (cancelled()) { r(); return; }
+      id = video.requestVideoFrameCallback(() => { id = null; r(); });
+    });
+    next.cancel = () => { if (id !== null) video.cancelVideoFrameCallback?.(id); id = null; };
+    return next;
+  }
   let last = -1;
   const tick = () => new Promise((r) => requestAnimationFrame(r));
-  return async () => { // requestVideoFrameCallback이 없는 브라우저: 영상 시각이 바뀔 때까지 기다린다
-    do await tick(); while (video.currentTime === last && video.readyState >= 2);
+  const next = async () => { // requestVideoFrameCallback이 없는 브라우저: 영상 시각이 바뀔 때까지 기다린다
+    do await tick(); while (!cancelled() && video.currentTime === last && video.readyState >= 2);
     last = video.currentTime;
   };
+  next.cancel = () => {}; // 이 길은 cancelled()로 다음 화면 갱신에 끝난다
+  return next;
 }
 
 let current = null;
@@ -135,10 +147,13 @@ let current = null;
  * engine     createEngine()으로 만든 엔진. 측정(session)은 여기서 만든다.
  * video      <video> 요소. 거울처럼 보이게 하는 것은 화면 쪽 CSS 몫.
  * onFrame    프레임마다 { report: FrameReport, face: {x, y, fill} | null, tier, t }.
- * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement }> }.
- *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음), stopped(stop()).
- *            stopped면 measurement는 null이고, 나머지는 모은 데까지의 Measurement(덜 모였으면 quality가 낮다).
- *            카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
+ * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement, reason? }> }.
+ *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음),
+ *            failed(시간 제한이나 cut()에 닿았는데 쓸 만한 프레임이 minFramesAtLimit보다 적음), stopped(stop()).
+ *            failed와 stopped면 measurement는 null이다. failed에는 reason이 붙는다: 가장 많이 거절된 이유
+ *            (FRAME_REASONS 중 하나). 거절된 장면이 없으면, 장면을 하나도 못 읽었을 때 "none", 쓸 만한 장면만
+ *            들어왔는데 모자란 채 끝났을 때(이른 cut(), 얼굴을 본 뒤 카메라나 판독이 멈춤) null. 나머지는 모은 데까지의 Measurement(덜 모였으면
+ *            quality가 낮다). 카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
  *
  * 프레임마다가 아니라 카메라의 새 장면마다 한 번 잰다(videoFrames).
  * 시험용으로 reader(createFrameReader 대신), openStream, nextFrame, now를 바꿔 넣을 수 있다.
@@ -155,21 +170,34 @@ export function runCamera({
   let cutting = false;
   let stream = null;
   let wake = null; // 새 장면을 기다리는 중에 stop(), cut()이 오면 바로 깨운다(카메라가 멈춰도 끝날 수 있게)
-  const release = () => {
-    stream?.getTracks().forEach((track) => track.stop());
+  const release = () => { // 이 실행이 연결한 스트림만 푼다(같은 video로 새 촬영이 이미 시작됐으면 그것은 건드리지 않는다)
+    const mine = stream;
     stream = null;
-    if (video && "srcObject" in video) video.srcObject = null;
+    mine?.getTracks().forEach((track) => track.stop());
+    if (mine && video && video.srcObject === mine) video.srcObject = null;
   };
+  let frameWait = null; // 장면 기다리기(videoFrames). 정리할 때 걸어 둔 콜백을 거둔다
+  let limit = null; // 얼굴을 처음 본 뒤 시간 제한 타이머. 새 장면이 끊겨도(카메라 멈춤) 끝나게 한다
+  let expired = false;
+  // 같은 마감의 실제 시각. 판독(detectForVideo)은 동기라 그동안 타이머가 못 돌므로, 판독 직후에 이것으로 다시 본다
+  let deadline = null;
   const run = {
     session,
-    stop() { stopped = true; release(); if (current === run) current = null; wake?.(); },
-    /** 다음 프레임에서 모은 데까지로 끝낸다(카메라가 아직 안 열렸으면 열리자마자). */
+    stop() { stopped = true; clearTimeout(limit); frameWait?.cancel?.(); release(); if (current === run) current = null; wake?.(); },
+    /** 다음 프레임에서 모은 데까지로 끝낸다(카메라를 여는 중이면 바로, 장면 없이 failed로). */
     cut() { cutting = true; wake?.(); },
     finished: null,
   };
   current = run;
 
+  const refused = new Map(); // 거절 이유마다 몇 장(failed의 reason)
+  let firstFace = null; // 얼굴을 처음 본 시각
   const end = (outcome) => {
+    if ((outcome === "time" || outcome === "cut") && session.frames < minFramesAtLimit) {
+      run.stop();
+      const reason = [...refused].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (firstFace === null ? "none" : null);
+      return { outcome: "failed", measurement: null, reason };
+    }
     const measurement = outcome === "stopped" ? null : session.finish();
     run.stop();
     return { outcome, measurement };
@@ -177,29 +205,54 @@ export function runCamera({
 
   run.finished = (async () => {
     try {
-      const opened = await openStream(camera);
-      if (stopped) { opened.getTracks().forEach((track) => track.stop()); return end("stopped"); }
+      // 권한 응답이나 재생 시작을 기다리는 동안에도 stop(), cut()이 깨운다. 그 뒤 늦게 열린 카메라는 바로 끈다.
+      const woken = () => new Promise((r) => { wake = r; });
+      const opening = Promise.resolve(openStream(camera));
+      const opened = await Promise.race([opening, woken()]);
+      wake = null;
+      if (stopped || cutting) {
+        opening.then((late) => late.getTracks().forEach((track) => track.stop()), () => {});
+        return end(stopped ? "stopped" : "cut");
+      }
       stream = opened;
       video.srcObject = stream;
-      await video.play?.();
+      const playing = Promise.resolve(video.play?.());
+      await Promise.race([playing, woken()]);
+      wake = null;
+      if (stopped) { playing.catch(() => {}); return end("stopped"); }
+      if (cutting) { playing.catch(() => {}); return end("cut"); }
       const frames = reader ?? createFrameReader(video);
-      const next = nextFrame ?? videoFrames(video);
-      let firstFace = null;
+      const next = nextFrame ?? videoFrames(video, () => stopped);
+      frameWait = next;
       while (!stopped) {
         if (cutting) return end("cut");
         await new Promise((r) => { wake = r; next().then(r, r); });
         wake = null;
         if (stopped) break;
         if (cutting) return end("cut");
+        if (expired) return end("time");
         const t = now();
-        const seen = await frames.read(t);
-        if (!seen || stopped) continue;
+        // 판독을 기다리는 동안에도 stop(), cut(), 시간 제한이 깨운다. 그 뒤에 도착한 판독 결과는 버린다.
+        let readError = null;
+        const seen = await new Promise((r) => { wake = () => r(null); frames.read(t).then(r, (error) => { readError = error; r(null); }); });
+        wake = null;
+        if (readError) throw readError;
+        if (stopped) break;
+        if (cutting) return end("cut");
+        if (expired || (deadline !== null && performance.now() >= deadline)) return end("time"); // 마감 뒤 끝난 판독은 버린다
+        if (!seen) continue;
         if (seen.landmarks) firstFace ??= t;
+        if (firstFace !== null && limit === null) {
+          deadline = performance.now() + timeLimitMs;
+          limit = setTimeout(() => { expired = true; wake?.(); }, timeLimitMs);
+        }
         const report = session.addFrame({ landmarks: seen.landmarks, width: seen.width, height: seen.height, t, blend: seen.blend, light: seen.light });
+        if (!report.ok && report.reason) refused.set(report.reason, (refused.get(report.reason) ?? 0) + 1);
         onFrame({ report, face: faceOf(seen.landmarks, seen.width, seen.height), tier: session.tier, t });
         if (session.done) return end("done");
-        const late = session.tier > 1 || (firstFace !== null && t - firstFace > timeLimitMs);
-        if (late && session.frames >= minFramesAtLimit) return end("time");
+        // 얼굴을 처음 본 뒤 시간 제한이 지나면 끝낸다(모자라면 failed). 조건을 끝까지 늦췄으면 모인 대로 일찍 끝낸다.
+        const overTime = firstFace !== null && t - firstFace > timeLimitMs;
+        if (overTime || (session.tier > 1 && session.frames >= minFramesAtLimit)) return end("time");
       }
       return end("stopped");
     } catch (error) {

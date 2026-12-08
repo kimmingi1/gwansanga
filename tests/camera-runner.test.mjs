@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEngine, loadPartsContent } from "../src/engine/api.js";
-import { runCamera, STRICT } from "../src/engine/camera-runner.js";
+import { runCamera, STRICT, videoFrames } from "../src/engine/camera-runner.js";
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
@@ -96,11 +96,29 @@ test("쓸 만한 프레임이 드물면 조건을 늦추다가 시간이 되면 
 
 test("cut()하면 모은 데까지로 끝낸다", async () => {
   let n = 0;
-  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 5) run.cut(); }, ...quick });
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 20) run.cut(); }, ...quick });
   const { outcome, measurement } = await run.finished;
   assert.equal(outcome, "cut");
-  assert.equal(measurement.frames, 5);
-  assert.equal(measurement.quality.level, "poor");
+  assert.equal(measurement.frames, 20);
+  assert.notEqual(measurement.quality.level, "good"); // 덜 모였다
+});
+
+test("쓸 만한 프레임이 15장보다 적을 때 cut()하면 failed이고 측정 결과를 내지 않는다", async () => {
+  let n = 0;
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, now: clock(33), onFrame: () => { if (++n === 5) run.cut(); }, ...quick });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null }); // 거절은 없었다: 너무 일찍 끊음
+});
+
+test("얼굴을 봤지만 시간 제한까지 쓸 만한 장면이 모자라면 failed와 가장 많이 거절된 이유를 낸다", async () => {
+  const cam = fakeCamera();
+  const list = Array.from({ length: 400 }, () => face(40)); // 늘 고개를 너무 돌렸다
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: cam.open, now: clock(250), ...quick });
+  const result = await run.finished;
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.measurement, null);
+  assert.equal(result.reason, "yaw");
+  assert.ok(FRAME_REASONS.includes(result.reason));
+  assert.ok(cam.tracks[0].stopped, "끝나면 카메라를 끈다");
 });
 
 test("새로 촬영을 시작하면 앞의 촬영은 멈춘다", async () => {
@@ -119,11 +137,111 @@ test("새 장면이 끝내 안 와도(카메라 멈춤) stop()과 cut()은 바�
   const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: never });
   await new Promise((r) => setTimeout(r, 5));
   a.cut();
-  assert.equal((await a.finished).outcome, "cut");
+  assert.deepEqual(await a.finished, { outcome: "failed", measurement: null, reason: "none" }); // 장면을 하나도 못 읽음
   const b = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: never });
   await new Promise((r) => setTimeout(r, 5));
   b.stop();
   assert.equal((await b.finished).outcome, "stopped");
+});
+
+test("얼굴을 본 뒤 새 장면이 끊겨도(카메라 멈춤) 시간 제한에 끝난다", async () => {
+  let calls = 0;
+  const once = () => (calls++ === 0 ? Promise.resolve() : new Promise(() => {})); // 첫 장면 뒤로 멈춤
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: once, timeLimitMs: 20 });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
+});
+
+test("얼굴을 본 뒤 판독이 멈추거나 늦어져도 시간 제한에 끝나고, 늦게 온 판독은 세지 않는다", async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  let reads = 0;
+  const stuck = { async read() { return reads++ === 0 ? face(0) : new Promise(() => {}); } }; // 둘째 판독부터 멈춤
+  const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: stuck, openStream: fakeCamera().open, nextFrame: tick, timeLimitMs: 20 });
+  assert.deepEqual(await a.finished, { outcome: "failed", measurement: null, reason: null });
+  let counted = 0; let late = 0;
+  const slow = { read() { late += 1; return late === 1 ? Promise.resolve(face(0)) : new Promise((r) => setTimeout(() => r(face(0)), 40)); } }; // 제한(20ms)보다 늦게 옴
+  const b = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: slow, openStream: fakeCamera().open, nextFrame: tick, timeLimitMs: 20, onFrame: () => { counted += 1; } });
+  assert.deepEqual(await b.finished, { outcome: "failed", measurement: null, reason: null });
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(counted, 1); // 제한 뒤에 도착한 판독은 onFrame에도 측정에도 안 들어간다
+});
+
+test("판독이 동기로 오래 걸려 타이머가 못 돌아도, 마감 뒤에 끝난 판독은 세지 않는다", async () => {
+  let reads = 0; let counted = 0;
+  const busy = { async read() { // 실제 detectForVideo처럼 동기로 붙잡는다
+    reads += 1;
+    if (reads > 1) { const until = performance.now() + 40; while (performance.now() < until); }
+    return face(0);
+  } };
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: busy, openStream: fakeCamera().open, nextFrame: () => Promise.resolve(), timeLimitMs: 20, onFrame: () => { counted += 1; } });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
+  assert.equal(counted, 1);
+});
+
+test("videoFrames: 새 장면이 안 와도 촬영이 끝나면(cancelled) 화면 갱신마다 헛돌지 않는다", async () => {
+  let ticks = 0;
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (f) => { ticks += 1; return setTimeout(f, 1); };
+  try {
+    let done = false;
+    const video = { currentTime: 5, readyState: 4 }; // requestVideoFrameCallback이 없고 장면이 멈춤
+    const next = videoFrames(video, () => done);
+    await next(); // 첫 장면
+    const waiting = next();
+    await new Promise((r) => setTimeout(r, 20));
+    done = true;
+    await waiting;
+    const after = ticks;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(ticks, after);
+  } finally { globalThis.requestAnimationFrame = raf; }
+});
+
+test("카메라를 여는 중(권한 대기, 재생 대기)에도 cut(), stop()이 바로 끝내고, 늦게 열린 카메라는 끈다", async () => {
+  let give; const tracks = [{ stopped: false, stop() { this.stopped = true; } }];
+  const slowOpen = () => new Promise((r) => { give = () => r({ getTracks: () => tracks }); });
+  const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: slowOpen });
+  await new Promise((r) => setTimeout(r, 5));
+  a.cut();
+  assert.deepEqual(await a.finished, { outcome: "failed", measurement: null, reason: "none" });
+  give(); await new Promise((r) => setTimeout(r, 1));
+  assert.ok(tracks[0].stopped);
+  const video = { ...fakeVideo(), play: () => new Promise(() => {}) }; // 재생이 끝내 시작되지 않음
+  const b = runCamera({ engine: createEngine({ content }), video, reader: scenes([face(0)]), openStream: fakeCamera().open });
+  await new Promise((r) => setTimeout(r, 5));
+  b.stop();
+  assert.equal((await b.finished).outcome, "stopped");
+});
+
+test("같은 video로 새 촬영을 시작해도, 앞 촬영의 정리가 새 촬영의 영상을 끊지 않는다", async () => {
+  const video = fakeVideo();
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  const first = runCamera({ engine: createEngine({ content }), video, reader: scenes([null]), openStream: fakeCamera().open, nextFrame: tick });
+  await new Promise((r) => setTimeout(r, 5));
+  const other = { getTracks: () => [] }; // 앞 촬영이 정리되기 전에 새 촬영이 같은 video에 붙은 상황
+  video.srcObject = other;
+  first.stop();
+  await first.finished;
+  assert.equal(video.srcObject, other); // 앞 촬영은 자기 스트림이 아닌 것을 떼지 않는다
+  const second = runCamera({ engine: createEngine({ content }), video, reader: scenes([null]), openStream: fakeCamera().open, nextFrame: tick });
+  await new Promise((r) => setTimeout(r, 5));
+  second.stop();
+  await second.finished;
+  assert.equal(video.srcObject, null); // 자기 스트림은 뗀다
+});
+
+test("videoFrames: 촬영이 끝나면 걸어 둔 requestVideoFrameCallback을 거둔다", async () => {
+  const pending = new Map(); let id = 0;
+  const video = { ...fakeVideo(), currentTime: 0, readyState: 4,
+    requestVideoFrameCallback(f) { id += 1; pending.set(id, f); return id; }, // 장면이 끊겨 콜백이 안 불림
+    cancelVideoFrameCallback(n) { pending.delete(n); } };
+  for (const end of ["stop", "cut"]) {
+    const run = runCamera({ engine: createEngine({ content }), video, reader: scenes([face(0)]), openStream: fakeCamera().open });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(pending.size, 1);
+    run[end]();
+    await run.finished;
+    assert.equal(pending.size, 0, `${end} 뒤에 콜백이 남음`);
+  }
 });
 
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
