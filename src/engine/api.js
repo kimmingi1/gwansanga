@@ -61,8 +61,11 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
   /**
    * relax: 촬영이 잘 안 모이면 조건을 스스로 늦춘다(capture.js RELAX, 중간전시 촬영과 같다). 카메라 실행기가 켠다.
    * 늦춘 단계는 session.tier(0, 1, 2)와 Measurement.context.captureTier에 남는다.
+   * inspect: 시험용(KNOWN_ISSUES 3). 받아들인 카메라 장면마다 { zone, pose, before, frontal, values }를 받는다.
+   * before는 고개 보정 없이 잰 비율, frontal은 점을 정면으로 돌린 뒤, values는 남은 치우침까지 고친 값(쓰이는 값).
+   * 측정에는 아무 영향이 없다. 전시 화면은 쓰지 않는다.
    */
-  function startMeasurement({ source = "camera", options = {}, relax = false } = {}) {
+  function startMeasurement({ source = "camera", options = {}, relax = false, inspect = null } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`알 수 없는 측정 원천: ${source}`);
     const capture = new StableCapture(options);
     const relaxTick = relax ? relaxer() : null;
@@ -100,6 +103,7 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
         if (!verdict.ok) return report(false, verdict.reason ?? "none");
         const fix = Object.fromEntries(Object.keys(POSE_RESIDUAL).filter((k) => finite(frontal[k]) && finite(values[k])).map((k) => [k, frontal[k] - values[k]]));
         capture.add(values, verdict.weight, pose, t, faceFill, fix);
+        if (inspect) inspect({ zone: capture.zoneOf(pose.yaw), pose: { ...pose }, before: computeFrontFeatures(raw), frontal, values });
         lastT = t;
         return report(true, null);
       },

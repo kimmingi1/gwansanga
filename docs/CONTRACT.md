@@ -41,7 +41,7 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 | 함수 | 받는 것 | 돌려주는 것 |
 |---|---|---|
 | `createEngine(opts)` | `content`(parts.json, 필수), `random`, `now`, `address`(부르는 말, 기본 "손님"). 기준값은 바꿔 끼울 수 없다(`calibration.js` 고정, 판은 `CALIBRATION_VERSION`) | 엔진 |
-| `engine.startMeasurement({ source, options, relax })` | `source`: `"camera"`, `"scanner"`, `"sample"`. `options`: 촬영 조건(`capture.js` CAPTURE 위에 덮음). `relax`: 참이면 잘 안 모일 때 조건을 스스로 늦춘다(카메라 실행기가 켠다) | 측정 세션 |
+| `engine.startMeasurement({ source, options, relax, inspect })` | `source`: `"camera"`, `"scanner"`, `"sample"`. `options`: 촬영 조건(`capture.js` CAPTURE 위에 덮음). `relax`: 참이면 잘 안 모일 때 조건을 스스로 늦춘다(카메라 실행기가 켠다). `inspect`: 시험용, 없어도 된다. 받아들인 카메라 장면마다 `{ zone, pose, before, frontal, values }`(고개 보정 전, 점을 정면으로 돌린 뒤, 최종 비율 값)를 받는다. 측정에는 영향이 없고 전시 화면은 쓰지 않는다(KNOWN_ISSUES 3, `tools/pose-summary.mjs`) | 측정 세션 |
 | `session.addFrame(frame)` | FaceFrame (아래) | FrameReport |
 | `session.addValues({ values, pose, weight, t })` | 이미 계산한 비율 값(스캐너, 샘플) | FrameReport |
 | `session.done`, `.progress`, `.nextZone`, `.frames`, `.tier` | | 다 모였는지, 0..1, 다음 방향, 받은 프레임 수, 조건을 늦춘 단계(0, 1, 2) |
@@ -64,7 +64,7 @@ if (outcome === "failed") { /* measureFailed: reason으로 다시 찍자고 안�
 | 것 | 뜻 |
 |---|---|
 | `prepareCamera()` | MediaPipe 모델을 한 번 읽는다. 여러 번 불러도 한 번만. `cameraDelegate()`는 `"GPU"`, `"CPU"` 또는 `null` |
-| `runCamera({ engine, video, onFrame, camera, timeLimitMs })` | 카메라를 열어 `video`에 보여 주고 프레임마다 측정한다. 한 번에 하나만 돈다(새로 부르면 앞의 것은 멈춘다). `video`를 거울처럼 뒤집는 것은 화면 CSS 몫 |
+| `runCamera({ engine, video, onFrame, inspect, camera, timeLimitMs })` | 카메라를 열어 `video`에 보여 주고 프레임마다 측정한다. `inspect`(시험용)는 `startMeasurement`에 그대로 넘긴다. 한 번에 하나만 돈다(새로 부르면 앞의 것은 멈춘다). `video`를 거울처럼 뒤집는 것은 화면 CSS 몫 |
 | `onFrame({ report, face, tier, t })` | `report`는 FrameReport. `face`는 `{x, y, fill}`(코끝 위치 0..1, 카메라가 본 그대로이며 거울로 뒤집지 않음, 얼굴 높이를 화면 짧은 변에 견준 비율) 또는 `null`. 촬영 안내 대사와 화살표는 이것으로 고른다 |
 | `run.finished` | `{ outcome, measurement, reason? }`. `outcome`: `done`(다 모임), `time`(얼굴을 처음 본 뒤 40초. 새 장면이 끊겨도 실제 시간으로 잰다. 또는 마지막 단계까지 늦춤), `cut`(`run.cut()`), `failed`(`time`이나 `cut`에 닿았는데 쓸 만한 프레임이 15장보다 적음), `stopped`(`run.stop()`). `failed`와 `stopped`는 `measurement`가 `null`이다. `failed`에는 `reason`이 붙는다: 그동안 가장 많이 거절된 이유(FrameReport의 `reason`과 같은 값, 예: `yaw`, `far`, `dark`. 얼굴이 안 보여 거절된 장면은 `none`이나 `dark`로 세어진다). 거절된 장면이 하나도 없으면, 장면을 하나도 못 읽었을 때(카메라가 멈춤 등) `none`, 쓸 만한 장면만 들어왔는데 15장이 되기 전에 끝났을 때(`cut()`이 이르거나, 얼굴을 본 뒤 카메라나 판독이 멈춰 시간 제한에 닿음) `null`이다. 시간 제한은 판독을 기다리는 중에도 적용되고, 제한 뒤에 도착한 판독은 세지 않는다. 화면은 `null`이면 이유 없이 "다시 찍어요"만 안내한다. 측정을 풀이에 쓸지는 이 `outcome`으로 정한다. 화면 쪽이 `quality`나 프레임 수로 따로 판정하지 않는다. 카메라를 못 열면(권한 거부 등) 오류로 끝난다 |
 | `run.cut()` | 모은 데까지로 끝낸다. 화면 쪽 시간 제한(`measureHardLimitMs`)에 쓴다. 모자라면 `failed` |

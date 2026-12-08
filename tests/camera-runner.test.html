@@ -74,6 +74,7 @@ import { prepareCamera, runCamera, cameraDelegate } from "../src/engine/camera-r
 import { validateMeasurement, TOPICS } from "../src/contract/schema.js";
 import { readingPath, partText } from "../tools/reading-path.mjs";
 import { runOf, summarize } from "../tools/repeat-summary.mjs";
+import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 import { troubleVoice } from "../src/engine/capture.js";
 
 const $ = (id) => document.getElementById(id);
@@ -205,7 +206,8 @@ $("repeat").onclick = async () => {
         noFace = setTimeout(() => mine.cut(), NO_FACE_S * 1000); // 이 회차의 실행만 끊는다
       };
       video.addEventListener("loadstart", attached);
-      const mine = runCamera({ engine: one, video, onFrame: (f) => {
+      const zones = poseCollector(); // 고개 보정 확인용 구역 평균(KNOWN_ISSUES 3). 숫자만 담는다
+      const mine = runCamera({ engine: one, video, inspect: zones.add, onFrame: (f) => {
         attached();
         if (f.face) clearTimeout(noFace);
         show(f);
@@ -222,8 +224,8 @@ $("repeat").onclick = async () => {
       cue(finished.measurement ? `${i + 1}번째 다 됐어요` : "", true);
       if (!finished.measurement) break; // 멈춤
       const reading = one.read(finished.measurement);
-      runs.push(runOf(finished, reading, one.answer(reading, "character")));
-      report = { when: new Date().toISOString().slice(0, 10), summary: summarize(runs), runs: runs.map(({ parts, ...rest }) => rest) };
+      runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
+      report = { when: new Date().toISOString().slice(0, 10), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
       $("summary").textContent = JSON.stringify(report.summary, null, 2);
       $("copy").disabled = false; // 중간에 멈춰도 그때까지 찍은 것을 복사할 수 있게
     }

@@ -49,6 +49,21 @@ test("강조 표시를 떼면 소리로 읽을 글만 남는다", () => {
   assert.equal(plainText("⟪jaw|꽤 넓은 턱⟫에서 ⟦끈기⟧가 보여요."), "꽤 넓은 턱에서 끈기가 보여요.");
 });
 
+test("inspect(시험용)는 받아들인 장면마다 보정 전후 값을 주고, 측정은 바꾸지 않는다", () => {
+  const seen = [];
+  const m = createEngine({ content }).startMeasurement({ source: "camera", inspect: (x) => seen.push(x) });
+  const sweep = [0, 0, 0, 14, 14, -14, -14];
+  let t = 0;
+  for (let i = 0; i < 600 && !m.done; i += 1) m.addFrame({ landmarks: landmarksAt(sweep[i % sweep.length]), width: W, height: H, t: (t += 33) });
+  assert.equal(seen.length, m.frames);
+  for (const x of seen) {
+    assert.ok(["front", "left", "right", null].includes(x.zone));
+    assert.ok(["yaw", "pitch", "roll"].every((k) => Number.isFinite(x.pose[k])));
+    assert.ok(Number.isFinite(x.before.eyeSize) && Number.isFinite(x.frontal.eyeSize) && Number.isFinite(x.values.eyeSize));
+  }
+  assert.deepEqual(m.finish().values, measureCanonical(createEngine({ content })).finish().values);
+});
+
 test("얼굴이 없거나 잘못된 입력은 받지 않고 이유를 알려 준다", () => {
   const m = createEngine({ content }).startMeasurement();
   assert.equal(m.addFrame({ landmarks: null, width: W, height: H }).reason, "none");
