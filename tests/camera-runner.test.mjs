@@ -151,6 +151,20 @@ test("얼굴을 본 뒤 새 장면이 끊겨도(카메라 멈춤) 시간 제한�
   assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
 });
 
+test("얼굴을 본 뒤 판독이 멈추거나 늦어져도 시간 제한에 끝나고, 늦게 온 판독은 세지 않는다", async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  let reads = 0;
+  const stuck = { async read() { return reads++ === 0 ? face(0) : new Promise(() => {}); } }; // 둘째 판독부터 멈춤
+  const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: stuck, openStream: fakeCamera().open, nextFrame: tick, timeLimitMs: 20 });
+  assert.deepEqual(await a.finished, { outcome: "failed", measurement: null, reason: null });
+  let counted = 0; let late = 0;
+  const slow = { read() { late += 1; return late === 1 ? Promise.resolve(face(0)) : new Promise((r) => setTimeout(() => r(face(0)), 40)); } }; // 제한(20ms)보다 늦게 옴
+  const b = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: slow, openStream: fakeCamera().open, nextFrame: tick, timeLimitMs: 20, onFrame: () => { counted += 1; } });
+  assert.deepEqual(await b.finished, { outcome: "failed", measurement: null, reason: null });
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(counted, 1); // 제한 뒤에 도착한 판독은 onFrame에도 측정에도 안 들어간다
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });

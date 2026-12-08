@@ -140,7 +140,7 @@ let current = null;
  *            failed(시간 제한이나 cut()에 닿았는데 쓸 만한 프레임이 minFramesAtLimit보다 적음), stopped(stop()).
  *            failed와 stopped면 measurement는 null이다. failed에는 reason이 붙는다: 가장 많이 거절된 이유
  *            (FRAME_REASONS 중 하나). 거절된 장면이 없으면, 장면을 하나도 못 읽었을 때 "none", 쓸 만한 장면만
- *            들어왔는데 너무 일찍 cut()했을 때 null. 나머지는 모은 데까지의 Measurement(덜 모였으면
+ *            들어왔는데 모자란 채 끝났을 때(이른 cut(), 얼굴을 본 뒤 카메라나 판독이 멈춤) null. 나머지는 모은 데까지의 Measurement(덜 모였으면
  *            quality가 낮다). 카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
  *
  * 프레임마다가 아니라 카메라의 새 장면마다 한 번 잰다(videoFrames).
@@ -204,8 +204,15 @@ export function runCamera({
         if (cutting) return end("cut");
         if (expired) return end("time");
         const t = now();
-        const seen = await frames.read(t);
-        if (!seen || stopped) continue;
+        // 판독을 기다리는 동안에도 stop(), cut(), 시간 제한이 깨운다. 그 뒤에 도착한 판독 결과는 버린다.
+        let readError = null;
+        const seen = await new Promise((r) => { wake = () => r(null); frames.read(t).then(r, (error) => { readError = error; r(null); }); });
+        wake = null;
+        if (readError) throw readError;
+        if (stopped) break;
+        if (cutting) return end("cut");
+        if (expired) return end("time");
+        if (!seen) continue;
         if (seen.landmarks) firstFace ??= t;
         if (firstFace !== null && limit === null) limit = setTimeout(() => { expired = true; wake?.(); }, timeLimitMs);
         const report = session.addFrame({ landmarks: seen.landmarks, width: seen.width, height: seen.height, t, blend: seen.blend, light: seen.light });
