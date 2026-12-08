@@ -236,10 +236,11 @@ export function runCamera({
         let readError = null;
         const seen = await new Promise((r) => { wake = () => r(null); frames.read(t).then(r, (error) => { readError = error; r(null); }); });
         wake = null;
-        if (readError) throw readError;
+        // 멈춤, 끊음, 마감을 먼저 본다: 그 뒤에 끝난 판독은 성공이든 오류든 버린다
         if (stopped) break;
         if (cutting) return end("cut");
-        if (expired || (deadline !== null && performance.now() >= deadline)) return end("time"); // 마감 뒤 끝난 판독은 버린다
+        if (expired || (deadline !== null && performance.now() >= deadline)) return end("time");
+        if (readError) throw readError;
         if (!seen) continue;
         if (seen.landmarks) firstFace ??= t;
         if (firstFace !== null && limit === null) {
