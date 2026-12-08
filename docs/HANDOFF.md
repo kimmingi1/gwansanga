@@ -173,7 +173,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 
 - [x] 카메라 실행기: `src/engine/camera-runner.js`(`prepareCamera`, `runCamera`). MediaPipe를 돌려 `addFrame`에 넣고, 프레임마다 FrameReport와 얼굴 위치를 알린다. CONTRACT.md 2절. 진짜 얼굴로 확인함(PR #6)
 - [x] 웃는 얼굴 비교(`PoseCompare`): **넣지 않는다**(2026-12-07, 사람이 정함). 중간전시 기록 108건으로 웃는 얼굴 값(`smileLift`, `smileWiden`)과 턱 힘주기 값을 넣고 뺐을 때 첫 문장과 다섯 주제의 답이 한 건도 바뀌지 않았다. 그 값을 쓰는 문장(`extras.js`)은 옛 카드 풀이에만 이어져 있고 관상가의 답(`Utterance`)에는 닿지 않는다. 촬영이 몇 초 짧아지고 안내 단계가 하나 준다. 코드(`capture.js`의 `PoseCompare`)는 남겨 둔다. 관상가 말투로 다시 쓰면서 "웃을 때 인상" 같은 말을 넣고 싶으면 그때 붙인다. 참고: 실제 기록의 `smileLift`는 평균 4.2, 편차 2.1로 어림 기준(`POSED_CALIBRATION` 4.0, 2.0)과 거의 같다
-- [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
+- [x] 풀이 문장을 관상가 말투로 다시 쓰기: 무당 할머니 반말, 가능성 표현은 그대로(`talk/spoken.js` `FRAMES`, PR #19, DECISIONS 1 말투 정함 2026-12-08). `Utterance` 모양과 근거 순서는 그대로
 - [x] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 실제 기록으로도 틀리게 말하기보다 먼저 말하는 부위(주로 두 번째)가 바뀐다. 눈꼬리 `REPEAT`만 고치고 첫 문장 고르기는 그대로(사람이 정함, PR #8). 연속 촬영 기록이 더 오면 `tools/real-repeats.mjs`와 함께 다시 본다. 반대로 말한 한 건(얼굴 폭이 다르게 잡힌 것으로 보임)이 또 나오면 측정 쪽을 본다
 - [x] 카메라 함수를 `api.js`에서 내보내고, 장면이 모자라면 `failed`로 끝내기(Codex가 #14에서 부탁함, PR #15, 후속 #16)
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
@@ -196,4 +196,5 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] host: 측정 단계에서 `runCamera`(`api.js`에서 가져옴), 화면 시간 제한에 `run.cut()`, `failed`면 다시 찍기(PR #14, `public/js/character/webcam.js`). 실물 웹캠으로는 아직 확인 전
 - [ ] 웹캠 촬영 다듬기(PR #14에 Claude가 남긴 제안): 화면 시간 제한(`measureHardLimitMs`)이 권한 대기 중에도 돌아 `failed`/`none` 안내가 실제 이유와 어긋날 수 있음, `ADVICE`에 `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown` 안내가 없음
 - [ ] 촬영 안내 대사: `onFrame`의 `report.reason`, `report.nextZone`, `face`를 관상가의 말과 몸짓으로
+- [ ] 상황 대사(`public/js/lines.js`)와 웹캠 안내(`webcam.js`)를 풀이와 같은 말투(무당 할머니 반말, DECISIONS 1)로 맞추기. 지금은 존댓말이라 한 캐릭터 안에서 말투가 섞인다
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
