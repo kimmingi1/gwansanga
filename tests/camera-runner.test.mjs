@@ -10,6 +10,7 @@ import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
 import { runOf, summarize } from "../tools/repeat-summary.mjs";
+import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
 const W = 1280, H = 720, PX = 18;
 const rad = (d) => (d * Math.PI) / 180;
@@ -303,4 +304,35 @@ test("연속 촬영: 근거 부위가 high와 low로 갈리면 opposite로, 근�
   assert.equal(eye.named, 1);
   assert.equal(eye.dirs, "high low high");
   assert.equal(s.parts[0].id, "noseLength");
+});
+
+// 고개 보정 확인 기록(tools/pose-summary.mjs, KNOWN_ISSUES 3)
+
+test("고개 보정 기록: 구역마다 보정 전후 평균을 숫자로만 모으고, 측정은 그대로다", async () => {
+  const sweep = [0, 0, 0, 14, 14, -14, -14];
+  const list = Array.from({ length: 600 }, (_, i) => face(sweep[i % sweep.length]));
+  const plain = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
+  const zones = poseCollector();
+  const seen = [];
+  const watched = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), inspect: (x) => { seen.push(x); zones.add(x); }, ...quick }).finished;
+  assert.deepEqual(watched.measurement.values, plain.measurement.values, "inspect는 측정을 바꾸지 않는다");
+  assert.ok(seen.length > 0 && seen.every((x) => x.before && x.frontal && x.values && Number.isFinite(x.pose.yaw)));
+  const r = zones.result();
+  assert.deepEqual(Object.keys(r).sort(), ["front", "left", "right"]);
+  assert.ok(Object.values(r).every((z) => z.n > 0 && Object.keys(z.values).length > 10));
+  assert.ok(!/landmark|data:image/.test(JSON.stringify(r)), "얼굴 점과 사진은 담지 않는다");
+  // 고개를 14도 돌린 표준 얼굴: 정면으로 돌리면 옆 구역이 정면 구역에 가까워진다
+  const s = poseSummary([r, r]);
+  assert.equal(s.sides, 4);
+  assert.ok(s.stages.frontal < s.stages.before, JSON.stringify(s.stages));
+  // 한 단계에만 있는 값은 세지 않는다(같은 장면끼리만 견준다)
+  const odd = poseCollector();
+  const v = { eyeSize: 19 };
+  odd.add({ zone: "front", pose: { yaw: 0, pitch: 0, roll: 0 }, before: { eyeSize: NaN }, frontal: v, values: v });
+  odd.add({ zone: "front", pose: { yaw: 0, pitch: 0, roll: 0 }, before: v, frontal: v, values: v });
+  odd.add({ zone: "left", pose: { yaw: 14, pitch: 0, roll: 0 }, before: { eyeSize: 21 }, frontal: { eyeSize: 21 }, values: { eyeSize: 21 } });
+  const one = odd.result();
+  assert.deepEqual([one.front.before.eyeSize, one.front.values.eyeSize], [19, 19]);
+  const g = poseSummary([one]).keys.eyeSize;
+  assert.ok(g.before === g.frontal && g.frontal === g.values, JSON.stringify(g));
 });
