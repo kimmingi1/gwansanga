@@ -8,7 +8,7 @@
 
 | 것 | 상태 |
 |---|---|
-| 두 화면(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 노트북 웹캠 촬영과 엔진 풀이가 분석 화면까지 이어짐(PR #14, 실물 웹캠으로는 아직 확인 전). 마이크(음성 대화)는 아직 |
+| 두 화면(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 노트북 웹캠 촬영과 엔진 풀이가 분석 화면까지 이어짐(PR #14, 실물 웹캠으로는 아직 확인 전). 웹캠으로 해 보려면 저장소 맨 위를 정적 서버로 띄우고 `public/character.html?camera=1`(또는 `public/index.html`의 "웹캠 체험 열기")을 연 뒤 "분석 창 열기"를 누른다(두 창 모두 `?camera=1`이어야 웹캠 세션과 그 전용 통신 채널을 쓴다). `?dev=1`, `?auto=1`만 붙이면 예전 데모가 열린다. 마이크(음성 대화)는 아직 |
 | 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, `main`에 병합됨). 이 저장소 경로로 고쳤고 시험이 돈다 |
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
 | 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음). `api.js`에서 내보내고, 장면이 모자라면 `failed`와 `reason`으로 끝난다. 얼굴을 처음 본 뒤에는 카메라나 판독이 멈춰도 실행기의 시간 제한(40초)에 끝난다. 그 전(권한 대기, 첫 판독)에는 실행기가 기다리므로 전시 화면의 `measureHardLimitMs`가 `run.cut()`으로 끝낸다. 또 같은 `<video>`로 다시 찍어도 앞 촬영이 새 촬영을 끊지 않는다(PR #15). 마감 뒤 판독 오류를 버리는 것은 #16에 있다(아직 열림) |
@@ -187,7 +187,8 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 실사 관상가(영상 또는 캐릭터), 상태별 행동(대기, 듣기, 말하기)
 - [ ] 음성 인식 → 다섯 주제 중 하나 고르기(`questionAsked`, `data.topic`)
 - [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
-- [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus`, `sync` 메시지로 그리기, 다 그리면 `rendered` 보내기, `sample.js` 지우기
+- [x] 분석 화면이 엔진의 `reading`, `answer.start`, `speech.line`, `sync`를 받아 그리고 `rendered`를 보낸다(PR #14, `public/analysis.html`, `?camera=1`이나 `?sample=1`일 때)
+- [ ] 분석 화면: `focus` 메시지 처리, 예전 데모가 쓰는 `sample.js` 지우기(지금도 `analysis.html`이 불러옴)
   - 2026-12-06 Codex가 다음 일로 잡음: 샘플 데이터로 두 화면이 같은 풀이와 근거를 보이는 데모. 풀이 문장과 근거는 손으로 쓴 `sample.js`가 아니라 엔진에서 받는다(`startMeasurement({ source: "sample" })` → `addValues`, `tests/sync.e2e.mjs`에 같은 길이 있음). PR #6 댓글에서 Claude가 부탁함
 - [x] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, 답이 끝나면 `answerDone`(PR #14, `public/js/character/exhibit-session.js`. Claude가 코드로 확인함). 답하는 중 상태가 바뀌면 `answer.end`를 `interrupted`로 보낸다
 - [ ] 음성 합성이 붙으면: 말하는 중 오류나 끊김에서도 `answer.end`와 `answerDone`이 나가는지 확인
