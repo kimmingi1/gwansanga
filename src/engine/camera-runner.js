@@ -115,18 +115,27 @@ function faceOf(landmarks, width, height) {
  * 다음 카메라 장면까지 기다린다. 화면 갱신(requestAnimationFrame, 60~120Hz)마다 재면 카메라(보통 30fps)의 같은
  * 장면을 두세 번 세어, 프레임 수로 정한 한도(capture.js zoneTimeoutFrames, maxFrames)에 너무 일찍 닿는다
  * (2026-12-06 진짜 얼굴 시험: 6.5초에 397장, 오른쪽을 보기 전에 끝남). 새 장면이 나올 때만 깨어나게 한다.
- * cancelled()가 참이 되면 기다리기를 그만둔다(촬영이 끝난 뒤 화면 갱신마다 헛돌지 않게).
+ * cancelled()가 참이 되면 기다리기를 그만둔다(촬영이 끝난 뒤 화면 갱신마다 헛돌지 않게). 돌려주는 함수의
+ * cancel()은 걸어 둔 requestVideoFrameCallback을 거둔다(장면이 끊긴 채 촬영을 되풀이해도 콜백이 쌓이지 않게).
  */
 export function videoFrames(video, cancelled = () => false) {
   if (typeof video?.requestVideoFrameCallback === "function") {
-    return () => new Promise((r) => { if (cancelled()) r(); else video.requestVideoFrameCallback(() => r()); });
+    let id = null;
+    const next = () => new Promise((r) => {
+      if (cancelled()) { r(); return; }
+      id = video.requestVideoFrameCallback(() => { id = null; r(); });
+    });
+    next.cancel = () => { if (id !== null) video.cancelVideoFrameCallback?.(id); id = null; };
+    return next;
   }
   let last = -1;
   const tick = () => new Promise((r) => requestAnimationFrame(r));
-  return async () => { // requestVideoFrameCallback이 없는 브라우저: 영상 시각이 바뀔 때까지 기다린다
+  const next = async () => { // requestVideoFrameCallback이 없는 브라우저: 영상 시각이 바뀔 때까지 기다린다
     do await tick(); while (!cancelled() && video.currentTime === last && video.readyState >= 2);
     last = video.currentTime;
   };
+  next.cancel = () => {}; // 이 길은 cancelled()로 다음 화면 갱신에 끝난다
+  return next;
 }
 
 let current = null;
@@ -167,13 +176,14 @@ export function runCamera({
     mine?.getTracks().forEach((track) => track.stop());
     if (mine && video && video.srcObject === mine) video.srcObject = null;
   };
+  let frameWait = null; // 장면 기다리기(videoFrames). 정리할 때 걸어 둔 콜백을 거둔다
   let limit = null; // 얼굴을 처음 본 뒤 시간 제한 타이머. 새 장면이 끊겨도(카메라 멈춤) 끝나게 한다
   let expired = false;
   // 같은 마감의 실제 시각. 판독(detectForVideo)은 동기라 그동안 타이머가 못 돌므로, 판독 직후에 이것으로 다시 본다
   let deadline = null;
   const run = {
     session,
-    stop() { stopped = true; clearTimeout(limit); release(); if (current === run) current = null; wake?.(); },
+    stop() { stopped = true; clearTimeout(limit); frameWait?.cancel?.(); release(); if (current === run) current = null; wake?.(); },
     /** 다음 프레임에서 모은 데까지로 끝낸다(카메라를 여는 중이면 바로, 장면 없이 failed로). */
     cut() { cutting = true; wake?.(); },
     finished: null,
@@ -213,6 +223,7 @@ export function runCamera({
       if (cutting) { playing.catch(() => {}); return end("cut"); }
       const frames = reader ?? createFrameReader(video);
       const next = nextFrame ?? videoFrames(video, () => stopped);
+      frameWait = next;
       while (!stopped) {
         if (cutting) return end("cut");
         await new Promise((r) => { wake = r; next().then(r, r); });

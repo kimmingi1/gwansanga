@@ -229,6 +229,21 @@ test("같은 video로 새 촬영을 시작해도, 앞 촬영의 정리가 새 �
   assert.equal(video.srcObject, null); // 자기 스트림은 뗀다
 });
 
+test("videoFrames: 촬영이 끝나면 걸어 둔 requestVideoFrameCallback을 거둔다", async () => {
+  const pending = new Map(); let id = 0;
+  const video = { ...fakeVideo(), currentTime: 0, readyState: 4,
+    requestVideoFrameCallback(f) { id += 1; pending.set(id, f); return id; }, // 장면이 끊겨 콜백이 안 불림
+    cancelVideoFrameCallback(n) { pending.delete(n); } };
+  for (const end of ["stop", "cut"]) {
+    const run = runCamera({ engine: createEngine({ content }), video, reader: scenes([face(0)]), openStream: fakeCamera().open });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(pending.size, 1);
+    run[end]();
+    await run.finished;
+    assert.equal(pending.size, 0, `${end} 뒤에 콜백이 남음`);
+  }
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });
