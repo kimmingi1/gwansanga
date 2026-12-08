@@ -138,8 +138,9 @@ let current = null;
  * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement, reason? }> }.
  *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음),
  *            failed(시간 제한이나 cut()에 닿았는데 쓸 만한 프레임이 minFramesAtLimit보다 적음), stopped(stop()).
- *            failed와 stopped면 measurement는 null이다. failed에는 reason(가장 많이 거절된 이유, FRAME_REASONS 중
- *            하나. 장면을 하나도 못 읽었으면 "none", 거절은 없었는데 너무 일찍 cut()했으면 null)이 붙는다. 나머지는 모은 데까지의 Measurement(덜 모였으면
+ *            failed와 stopped면 measurement는 null이다. failed에는 reason이 붙는다: 가장 많이 거절된 이유
+ *            (FRAME_REASONS 중 하나). 거절된 장면이 없으면, 장면을 하나도 못 읽었을 때 "none", 쓸 만한 장면만
+ *            들어왔는데 너무 일찍 cut()했을 때 null. 나머지는 모은 데까지의 Measurement(덜 모였으면
  *            quality가 낮다). 카메라를 못 열거나 측정이 깨지면 finished가 오류로 끝난다.
  *
  * 프레임마다가 아니라 카메라의 새 장면마다 한 번 잰다(videoFrames).

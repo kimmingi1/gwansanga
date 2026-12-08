@@ -135,8 +135,14 @@ $("repeat").onclick = async () => {
   const times = Math.min(20, Math.max(2, Number($("times").value) || 5));
   const runs = [];
   repeating = true; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = "";
+  let retry = null; // 앞 촬영이 failed였으면 그 이유(첫 촬영이어도 안내하고 기다린다)
   for (let i = 0; i < times && repeating; i += 1) {
-    for (let s = i ? PAUSE_S : 0; s > 0 && repeating; s -= 1) { $("between").textContent = `다음 촬영까지 ${s}초. 정면을 보세요`; cue(`${i + 1}번째 촬영까지 ${s}초`, false); await new Promise((r) => setTimeout(r, 1000)); }
+    for (let s = i || retry ? PAUSE_S : 0; s > 0 && repeating; s -= 1) {
+      $("between").textContent = retry ? `${i + 1}번째를 다시 찍습니다(${retry}). ${s}초 뒤 시작` : `다음 촬영까지 ${s}초. 정면을 보세요`;
+      cue(retry ? `다시 찍어요: ${retry}` : `${i + 1}번째 촬영까지 ${s}초`, false);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    retry = null;
     $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
     const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
     voice = troubleVoice();
@@ -144,8 +150,8 @@ $("repeat").onclick = async () => {
     let finished;
     try { finished = await run.finished; } catch (error) { $("between").textContent = `오류: ${error.name} ${error.message}`; break; }
     $("outcome").textContent = finished.outcome;
-    if (finished.outcome === "failed") { // 장면이 모자라 이번 것은 세지 않고 다음으로
-      $("between").textContent = `${i + 1}번째는 장면이 모자라 다시 찍습니다(${TROUBLE[finished.reason] ?? finished.reason ?? "너무 일찍 끊음"})`;
+    if (finished.outcome === "failed") { // 장면이 모자라 이번 것은 세지 않고, 이유를 보여 주고 기다린 뒤 같은 번호를 다시 찍는다
+      retry = TROUBLE[finished.reason] ?? finished.reason ?? "장면이 모자라요";
       i -= 1; continue;
     }
     cue(finished.measurement ? `${i + 1}번째 다 됐어요` : "", true);
