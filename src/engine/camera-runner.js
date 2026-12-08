@@ -173,7 +173,7 @@ export function runCamera({
   const run = {
     session,
     stop() { stopped = true; clearTimeout(limit); release(); if (current === run) current = null; wake?.(); },
-    /** 다음 프레임에서 모은 데까지로 끝낸다(카메라가 아직 안 열렸으면 열리자마자). */
+    /** 다음 프레임에서 모은 데까지로 끝낸다(카메라를 여는 중이면 바로, 장면 없이 failed로). */
     cut() { cutting = true; wake?.(); },
     finished: null,
   };
@@ -194,11 +194,22 @@ export function runCamera({
 
   run.finished = (async () => {
     try {
-      const opened = await openStream(camera);
-      if (stopped) { opened.getTracks().forEach((track) => track.stop()); return end("stopped"); }
+      // 권한 응답이나 재생 시작을 기다리는 동안에도 stop(), cut()이 깨운다. 그 뒤 늦게 열린 카메라는 바로 끈다.
+      const woken = () => new Promise((r) => { wake = r; });
+      const opening = Promise.resolve(openStream(camera));
+      const opened = await Promise.race([opening, woken()]);
+      wake = null;
+      if (stopped || cutting) {
+        opening.then((late) => late.getTracks().forEach((track) => track.stop()), () => {});
+        return end(stopped ? "stopped" : "cut");
+      }
       stream = opened;
       video.srcObject = stream;
-      await video.play?.();
+      const playing = Promise.resolve(video.play?.());
+      await Promise.race([playing, woken()]);
+      wake = null;
+      if (stopped) { playing.catch(() => {}); return end("stopped"); }
+      if (cutting) { playing.catch(() => {}); return end("cut"); }
       const frames = reader ?? createFrameReader(video);
       const next = nextFrame ?? videoFrames(video, () => stopped);
       while (!stopped) {

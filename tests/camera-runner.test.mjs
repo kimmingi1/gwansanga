@@ -196,6 +196,22 @@ test("videoFrames: 새 장면이 안 와도 촬영이 끝나면(cancelled) 화�
   } finally { globalThis.requestAnimationFrame = raf; }
 });
 
+test("카메라를 여는 중(권한 대기, 재생 대기)에도 cut(), stop()이 바로 끝내고, 늦게 열린 카메라는 끈다", async () => {
+  let give; const tracks = [{ stopped: false, stop() { this.stopped = true; } }];
+  const slowOpen = () => new Promise((r) => { give = () => r({ getTracks: () => tracks }); });
+  const a = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: slowOpen });
+  await new Promise((r) => setTimeout(r, 5));
+  a.cut();
+  assert.deepEqual(await a.finished, { outcome: "failed", measurement: null, reason: "none" });
+  give(); await new Promise((r) => setTimeout(r, 1));
+  assert.ok(tracks[0].stopped);
+  const video = { ...fakeVideo(), play: () => new Promise(() => {}) }; // 재생이 끝내 시작되지 않음
+  const b = runCamera({ engine: createEngine({ content }), video, reader: scenes([face(0)]), openStream: fakeCamera().open });
+  await new Promise((r) => setTimeout(r, 5));
+  b.stop();
+  assert.equal((await b.finished).outcome, "stopped");
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });

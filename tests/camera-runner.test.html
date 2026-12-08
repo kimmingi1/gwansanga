@@ -101,7 +101,10 @@ const show = ({ report, face, tier, t }) => {
   $("tier").textContent = tier;
   $("face").textContent = face ? `x ${face.x.toFixed(2)} y ${face.y.toFixed(2)} 높이 ${face.fill.toFixed(2)}` : "없음";
 };
+// 한 번에 하나만 찍는다: 단일 촬영과 연속 촬영이 서로의 실행을 멈추지 않게, 도는 동안 두 시작 단추를 잠근다.
+const busy = (on) => { $("start").disabled = on; $("repeat").disabled = on; };
 $("start").onclick = async () => {
+  busy(true);
   $("outcome").textContent = "-"; $("out").textContent = "";
   report = null; $("copy").disabled = true; // 앞 촬영 결과를 이번 것으로 잘못 복사하지 않게
   voice = troubleVoice();
@@ -123,7 +126,7 @@ $("start").onclick = async () => {
     }
   } catch (error) {
     $("outcome").textContent = `오류: ${error.name} ${error.message}`;
-  }
+  } finally { busy(false); }
 };
 let repeating = false;
 $("stop").onclick = () => { repeating = false; run?.stop(); cue("", false); };
@@ -138,6 +141,7 @@ let report = null;
 $("repeat").onclick = async () => {
   const times = Math.min(20, Math.max(2, Number($("times").value) || 5));
   const runs = [];
+  busy(true);
   repeating = true; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = "";
   let retry = null; // 앞 촬영이 failed였으면 그 이유(첫 촬영이어도 안내하고 기다린다)
   for (let i = 0; i < times && repeating; i += 1) {
@@ -152,10 +156,12 @@ $("repeat").onclick = async () => {
     const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
     if (!repeating) break;
     voice = troubleVoice();
-    const noFace = setTimeout(() => run.cut(), NO_FACE_S * 1000);
-    run = runCamera({ engine: one, video: $("video"), onFrame: (f) => { if (f.face) clearTimeout(noFace); show(f); } });
+    let noFace = null;
+    const mine = runCamera({ engine: one, video: $("video"), onFrame: (f) => { if (f.face) clearTimeout(noFace); show(f); } });
+    noFace = setTimeout(() => mine.cut(), NO_FACE_S * 1000); // 이 회차의 실행만 끊는다
+    run = mine;
     let finished;
-    try { finished = await run.finished; } catch (error) { $("between").textContent = `오류: ${error.name} ${error.message}`; break; } finally { clearTimeout(noFace); }
+    try { finished = await mine.finished; } catch (error) { $("between").textContent = `오류: ${error.name} ${error.message}`; break; } finally { clearTimeout(noFace); }
     $("outcome").textContent = finished.outcome;
     if (finished.outcome === "failed") { // 장면이 모자라 이번 것은 세지 않고, 이유를 보여 주고 기다린 뒤 같은 번호를 다시 찍는다
       retry = TROUBLE[finished.reason] ?? finished.reason ?? "모인 장면이 모자라요";
@@ -169,7 +175,7 @@ $("repeat").onclick = async () => {
     $("summary").textContent = JSON.stringify(report.summary, null, 2);
     $("copy").disabled = false; // 중간에 멈춰도 그때까지 찍은 것을 복사할 수 있게
   }
-  repeating = false;
+  repeating = false; busy(false);
   $("between").textContent = runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : "";
   $("copy").disabled = !runs.length;
 };
