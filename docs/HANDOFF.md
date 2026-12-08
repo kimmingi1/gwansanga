@@ -188,8 +188,8 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 음성 인식 → 다섯 주제 중 하나 고르기(`questionAsked`, `data.topic`)
 - [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
 - [x] 분석 화면이 엔진의 `reading`, `answer.start`, `speech.line`, `sync`를 받아 그리고 `rendered`를 보낸다(PR #14, `public/analysis.html`, `?camera=1`이나 `?sample=1`일 때)
-- [ ] 분석 화면: `focus` 메시지 처리, 예전 데모가 쓰는 `sample.js` 지우기(지금도 `analysis.html`이 불러옴)
-  - 2026-12-06 Codex가 다음 일로 잡음: 샘플 데이터로 두 화면이 같은 풀이와 근거를 보이는 데모. 풀이 문장과 근거는 손으로 쓴 `sample.js`가 아니라 엔진에서 받는다(`startMeasurement({ source: "sample" })` → `addValues`, `tests/sync.e2e.mjs`에 같은 길이 있음). PR #6 댓글에서 Claude가 부탁함
+- [x] 샘플 데이터로 두 화면이 같은 풀이와 근거를 보이는 데모: `?sample=1`에서 `exhibit-session.js`가 샘플 측정값(`startMeasurement({ source: "sample" })`)으로 엔진 풀이를 만들어 분석 창에 보낸다(PR #14. 2026-12-06 PR #6 댓글에서 Claude가 부탁한 것)
+- [ ] 분석 화면: `focus` 메시지 처리, 예전 데모(`?dev=1`, `?auto=1`)의 `sample.js` 의존을 없애고 지우기(지금도 `analysis.html`이 불러옴)
 - [x] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, 답이 끝나면 `answerDone`(PR #14, `public/js/character/exhibit-session.js`. Claude가 코드로 확인함). 답하는 중 상태가 바뀌면 `answer.end`를 `interrupted`로 보낸다
 - [ ] 음성 합성이 붙으면: 말하는 중 오류나 끊김에서도 `answer.end`와 `answerDone`이 나가는지 확인
 - [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
