@@ -62,6 +62,11 @@ test("inspect(시험용)는 받아들인 장면마다 보정 전후 값을 주�
     assert.ok(Number.isFinite(x.before.eyeSize) && Number.isFinite(x.frontal.eyeSize) && Number.isFinite(x.values.eyeSize));
   }
   assert.deepEqual(m.finish().values, measureCanonical(createEngine({ content })).finish().values);
+  // 콜백이 받은 값을 고치거나 지워도 측정은 그대로다
+  const meddled = createEngine({ content }).startMeasurement({ source: "camera", inspect: (x) => { for (const k of Object.keys(x.values)) x.values[k] = 999; delete x.frontal.eyeSize; } });
+  t = 0;
+  for (let i = 0; i < 600 && !meddled.done; i += 1) meddled.addFrame({ landmarks: landmarksAt(sweep[i % sweep.length]), width: W, height: H, t: (t += 33) });
+  assert.deepEqual(meddled.finish().values, measureCanonical(createEngine({ content })).finish().values);
 });
 
 test("얼굴이 없거나 잘못된 입력은 받지 않고 이유를 알려 준다", () => {

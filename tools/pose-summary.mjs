@@ -25,11 +25,13 @@ export function poseCollector() {
       const z = (zones[zone] ??= { n: 0, yaw: 0, pitch: 0, roll: 0, sums: Object.fromEntries(STAGES.map((s) => [s, {}])) });
       z.n += 1; z.yaw += pose.yaw; z.pitch += pose.pitch; z.roll += pose.roll;
       const stage = { before, frontal, values };
-      for (const s of STAGES) for (const k of KEYS) {
-        const v = stage[s]?.[k];
-        if (!Number.isFinite(v)) continue;
-        const acc = (z.sums[s][k] ??= [0, 0]);
-        acc[0] += v; acc[1] += 1;
+      for (const k of KEYS) {
+        // 세 단계가 모두 있는 장면만 센다: 단계마다 다른 장면이 섞이면 장면 차이가 보정 효과처럼 보인다
+        if (!STAGES.every((s) => Number.isFinite(stage[s]?.[k]))) continue;
+        for (const s of STAGES) {
+          const acc = (z.sums[s][k] ??= [0, 0]);
+          acc[0] += stage[s][k]; acc[1] += 1;
+        }
       }
     },
     /** 구역마다 { n, yaw, pitch, roll, before: {값: 평균}, frontal, values } (숫자만). */
@@ -57,9 +59,10 @@ export function poseSummary(zoneRuns) {
       const z = zones[side];
       if (!z) continue;
       sides += 1;
-      for (const k of KEYS) for (const s of STAGES) {
-        const a = z[s]?.[k]; const b = front[s]?.[k];
-        if (Number.isFinite(a) && Number.isFinite(b)) gaps[k][s].push(Math.abs(a - b) / CALIBRATION[k].scale);
+      for (const k of KEYS) {
+        // 정면과 옆 모두 세 단계가 다 있는 값만 견준다(단계마다 같은 쌍)
+        if (!STAGES.every((s) => Number.isFinite(z[s]?.[k]) && Number.isFinite(front[s]?.[k]))) continue;
+        for (const s of STAGES) gaps[k][s].push(Math.abs(z[s][k] - front[s][k]) / CALIBRATION[k].scale);
       }
     }
   }

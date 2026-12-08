@@ -325,4 +325,14 @@ test("고개 보정 기록: 구역마다 보정 전후 평균을 숫자로만 �
   const s = poseSummary([r, r]);
   assert.equal(s.sides, 4);
   assert.ok(s.stages.frontal < s.stages.before, JSON.stringify(s.stages));
+  // 한 단계에만 있는 값은 세지 않는다(같은 장면끼리만 견준다)
+  const odd = poseCollector();
+  const v = { eyeSize: 19 };
+  odd.add({ zone: "front", pose: { yaw: 0, pitch: 0, roll: 0 }, before: { eyeSize: NaN }, frontal: v, values: v });
+  odd.add({ zone: "front", pose: { yaw: 0, pitch: 0, roll: 0 }, before: v, frontal: v, values: v });
+  odd.add({ zone: "left", pose: { yaw: 14, pitch: 0, roll: 0 }, before: { eyeSize: 21 }, frontal: { eyeSize: 21 }, values: { eyeSize: 21 } });
+  const one = odd.result();
+  assert.deepEqual([one.front.before.eyeSize, one.front.values.eyeSize], [19, 19]);
+  const g = poseSummary([one]).keys.eyeSize;
+  assert.ok(g.before === g.frontal && g.frontal === g.values, JSON.stringify(g));
 });
