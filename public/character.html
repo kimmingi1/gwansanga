@@ -17,6 +17,10 @@
     color: var(--soft); padding: 16px;
   }
   .speech { min-height: 6.5em; font-size: 28px; line-height: 1.5; }
+  .portrait { min-height: 0; overflow: hidden; }
+  video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .controls[hidden] { display: none; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 </style>
 </head>
@@ -27,12 +31,20 @@
     <span class="note" data-testid="link">두 번째 화면과 연결 확인 중…</span>
   </header>
   <div class="portrait">
-    <div>
+    <video hidden muted playsinline></video>
+    <div id="portrait-placeholder">
       <p>여기에 실사 관상가 영상이 들어간다<br>(세로 모니터, 9:16)</p>
       <p class="note">상태에 따라 대기 · 말하기 · 듣기 영상이 바뀐다</p>
     </div>
   </div>
-  <p class="speech" data-testid="speech"></p>
+  <div>
+    <p class="speech" data-testid="speech" role="status"></p>
+    <div class="controls" hidden>
+      <a href="analysis.html?camera=1" target="gwansanga-analysis">분석 창 열기</a>
+      <button type="button" id="start">웹캠 촬영 시작</button>
+      <button type="button" id="reset" hidden>처음으로</button>
+    </div>
+  </div>
 </main>
 <script type="module">
   import { createBus } from "./js/bus.js";
@@ -41,31 +53,66 @@
   import { isDev, mountDev } from "./js/dev.js";
 
   const params = new URLSearchParams(location.search);
-  const bus = createBus();
-  const host = createHost(bus, { auto: params.get("auto") === "1" });
+  const sample = params.get("sample") === "1";
+  const camera = !sample && params.get("camera") === "1";
+  const bus = createBus(sample ? "gwansanga-engine-sample" : camera ? "gwansanga-webcam" : undefined);
+  const host = createHost(bus, { auto: !camera && params.get("auto") === "1" });
   const $ = (s) => document.querySelector(s);
 
   let peers = 0;
   function render(snap) {
     $("[data-testid=state]").textContent = STATE_LABEL[snap.state];
     $("[data-testid=speech]").textContent = LINES[snap.state];
+    if (camera) {
+      const measuring = snap.state === "measuring";
+      $("video").hidden = !measuring;
+      $("#portrait-placeholder").hidden = measuring;
+      $("#start").hidden = !["idle", "greeting"].includes(snap.state);
+      $("#start").textContent = snap.state === "greeting" ? "다시 촬영" : "웹캠 촬영 시작";
+      $("#reset").hidden = snap.state === "idle";
+    }
     updateDev?.(snap.state);
   }
   let updateDev = null;
+  host.onChange(render);
+  let startupError = null;
+  if (sample || camera) {
+    const showLine = (line) => { $("[data-testid=speech]").textContent = line; };
+    try {
+      const { mountExhibitSession } = await import("./js/character/exhibit-session.js");
+      const capture = camera
+        ? (await import("./js/character/webcam.js")).createWebcamCapture($("video"), showLine)
+        : undefined;
+      await mountExhibitSession(host, bus, showLine, { capture });
+    } catch (error) {
+      startupError = "체험을 불러오지 못했습니다. 페이지를 새로고침해 주세요.";
+      console.error(error);
+    }
+  }
+  if (camera && !startupError) {
+    $("#portrait-placeholder").textContent = "분석 창을 옆에 띄운 뒤 웹캠 촬영을 시작하세요.";
+    $(".controls").hidden = false;
+    $("#start").onclick = () => {
+      host.apply("personEntered");
+      host.apply("greetingDone");
+    };
+    $("#reset").onclick = () => host.apply("reset");
+    addEventListener("pagehide", () => host.apply("reset"));
+  }
   if (isDev()) updateDev = mountDev(document.body, (event, data) => host.apply(event, data));
+  render(host.snapshot);
+  if (startupError) $("[data-testid=speech]").textContent = startupError;
 
   // 다른 창(분석 화면)이 보낸 말을 받는다.
   bus.on((msg) => {
-    if (msg.type === "event") host.apply(msg.event, msg.data);
-    if (msg.type === "hello") {
+    if (msg?.type === "event" && (!camera || msg.event === "questionAsked")) host.apply(msg.event, msg.data);
+    if (msg?.type === "hello") {
       peers += 1;
       $("[data-testid=link]").textContent = "분석 화면 연결됨";
       host.broadcast();
     }
   });
 
-  host.onChange(render);
-  render(host.snapshot);
   setTimeout(() => {
     if (!peers) $("[data-testid=link]").textContent = "분석 화면이 아직 열리지 않음";
   }, 1500);

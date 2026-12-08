@@ -16,6 +16,7 @@
   table { border-collapse: collapse; width: 100%; font-size: 22px; margin-top: 14px; }
   th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   th { color: var(--soft); font-weight: 400; font-size: 16px; }
+  tr[data-active="true"] { color: var(--gold); background: var(--panel); }
   .sentence { font-size: 30px; line-height: 1.6; margin-top: 22px; }
   .big { font-size: 28px; color: var(--soft); margin-top: 40px; }
   @media (max-width: 700px) { body { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--line); } }
@@ -32,12 +33,14 @@
   <section id="view-wait" hidden><p class="big" data-testid="wait"></p></section>
   <section id="view-face" hidden>
     <h1>얼굴 분석</h1>
-    <p class="note">샘플 자료입니다. 실제 측정이 아닙니다.</p>
+    <p class="note" id="result-note">샘플 자료입니다. 실제 측정이 아닙니다.</p>
+    <p id="headline"></p>
+    <div id="topics" hidden></div>
     <table data-testid="face-table"><thead><tr><th>부위</th><th>잰 값</th><th>보통</th><th>풀이에서 보는 방향</th></tr></thead><tbody></tbody></table>
   </section>
   <section id="view-answer" hidden>
     <h1 data-testid="question"></h1>
-    <p class="note">샘플 자료입니다. 근거를 먼저 대고 풀이를 잇는 말투를 보여 줍니다.</p>
+    <p class="note" id="answer-note">샘플 자료입니다. 근거를 먼저 대고 풀이를 잇는 말투를 보여 줍니다.</p>
     <table data-testid="evidence-table"><thead><tr><th>근거 부위</th><th>잰 값</th><th>보통</th><th>방향</th></tr></thead><tbody></tbody></table>
     <p class="sentence" data-testid="sentence"></p>
   </section>
@@ -51,16 +54,38 @@
   import { isDev, mountDev } from "./js/dev.js";
 
   const $ = (s) => document.querySelector(s);
-  const bus = createBus();
+  const params = new URLSearchParams(location.search);
+  const sample = params.get("sample") === "1";
+  const camera = !sample && params.get("camera") === "1";
+  const engineMode = sample || camera;
+  const bus = createBus(sample ? "gwansanga-engine-sample" : camera ? "gwansanga-webcam" : undefined);
+  const contract = engineMode ? await import("../src/contract/events.js") : null;
+  let snapshot = { state: "idle", topic: null };
+  let reading = null;
+  let utterance = null;
+  let lineIndex = -1;
   let connected = false;
   let updateDev = null;
 
   $("#steps").innerHTML = STATES.map((s) => `<li data-state="${s}">${STATE_LABEL[s]}</li>`).join("");
 
-  function rows(tbody, list) {
+  if (camera) {
+    $("#result-note").textContent = "이번 웹캠 촬영에서 나온 풀이입니다.";
+    $("#answer-note").textContent = "선택한 주제의 풀이입니다.";
+    for (const { id, label } of TOPICS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.onclick = () => bus.send({ type: "event", event: "questionAsked", data: { topic: id } });
+      $("#topics").append(button);
+    }
+  }
+
+  function rows(tbody, list, active = []) {
     tbody.replaceChildren(
       ...list.map((r) => {
         const tr = document.createElement("tr");
+        tr.dataset.active = String(active.includes(r.id));
         for (const v of [r.part, r.measured, r.typical, r.note]) {
           const td = document.createElement("td");
           td.textContent = v;
@@ -81,24 +106,71 @@
       $("[data-testid=wait]").textContent = snap.state === "greeting" ? "관상가가 말을 걸고 있다" : "얼굴을 살피는 중";
       show("view-wait");
     } else if (snap.state === "analyzing" || snap.state === "qa" || snap.state === "closing") {
-      rows($("[data-testid=face-table] tbody"), SAMPLE_FACE);
+      $("#headline").textContent = reading?.headline ?? "";
+      $("#topics").hidden = !camera || snap.state !== "qa" || !reading;
+      rows($("[data-testid=face-table] tbody"), engineMode ? engineRows(reading?.parts) : SAMPLE_FACE);
       show("view-face");
     } else if (snap.state === "answering") {
       const topic = TOPICS.find((t) => t.id === snap.topic);
-      const ev = evidenceFor(snap.topic);
+      const ev = engineMode ? currentEvidence() : evidenceFor(snap.topic);
       $("[data-testid=question]").textContent = topic ? `질문: ${topic.label}` : "질문";
-      rows($("[data-testid=evidence-table] tbody"), ev?.rows ?? []);
+      rows($("[data-testid=evidence-table] tbody"), ev?.rows ?? [], ev?.active);
       $("[data-testid=sentence]").textContent = ev?.sentence ?? "";
       show("view-answer");
     }
     updateDev?.(snap.state);
   }
 
+  function engineRows(parts = []) {
+    return parts.map(({ id, part, display, typical, name }) => ({ id, part, measured: display, typical, note: name }));
+  }
+
+  function currentEvidence() {
+    const line = utterance?.lines[lineIndex];
+    return {
+      rows: engineRows(reading?.parts.filter((part) => utterance?.evidence.includes(part.id))),
+      sentence: line?.text ?? "",
+      active: line?.evidence ?? [],
+    };
+  }
+
   bus.on((msg) => {
-    if (msg.type !== "state") return;
-    connected = true;
-    $("[data-testid=link]").textContent = "캐릭터 화면과 연결됨";
-    render(msg.snapshot);
+    if (msg?.type === "state" || (engineMode && msg?.type === "sync")) {
+      if (!msg.snapshot || (engineMode && contract.validateMessage(msg).length)) return;
+      const foundHostThroughSync = engineMode && !connected && msg.type === "sync";
+      connected = true;
+      $("[data-testid=link]").textContent = "캐릭터 화면과 연결됨";
+      snapshot = msg.snapshot;
+      if (msg.type === "sync") {
+        reading = msg.reading;
+        utterance = msg.answer?.utterance ?? null;
+        lineIndex = msg.answer?.index ?? -1;
+      } else if (snapshot.state === "idle" || snapshot.state === "greeting") {
+        reading = null;
+      }
+      if (foundHostThroughSync) bus.send({ type: "hello" });
+    } else if (!engineMode || contract.validateMessage(msg).length) {
+      return;
+    } else if (msg.type === "measure.progress" && snapshot.state === "measuring") {
+      $("[data-testid=wait]").textContent = "얼굴을 살피는 중 · " + Math.round(msg.progress * 100) + "%";
+      return;
+    } else if (msg.type === "reading") {
+      reading = msg.reading;
+    } else if (msg.type === "answer.start" && msg.utterance.measurementId === reading?.measurementId) {
+      utterance = msg.utterance;
+      lineIndex = -1;
+    } else if (msg.type === "speech.line" && msg.answerId === utterance?.id && utterance.lines[msg.index]) {
+      lineIndex = msg.index;
+    } else if (msg.type === "answer.end" && msg.answerId === utterance?.id) {
+      utterance = null;
+      lineIndex = -1;
+    } else {
+      return;
+    }
+    render(snapshot);
+    if (engineMode && (msg.type === "reading" || msg.type === "sync") && reading && snapshot.state === "analyzing") {
+      bus.send(contract.message("rendered", { what: "reading", measurementId: reading.measurementId }));
+    }
   });
 
   if (isDev()) updateDev = mountDev(document.body, (event, data) => bus.send({ type: "event", event, data }));
