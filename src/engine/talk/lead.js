@@ -39,9 +39,11 @@ export const TYPICAL = {
 // ARTIFICIAL. Tried on the records (first sentences naming eye size or cheekbones / two visitors sharing a
 // named part / same first sentence on back-to-back captures A, records grouped by likeness B):
 // none 43/30/46/36%, this 22/25/46/35%; a cap of 0.4 was about the same. Pushing every part back by its
-// own TYPICAL (power 0.75) went further (23/19%) but B fell to 19%. The part named most often is then the
-// drooping mouth corner (18%): 79 of the 140 records lean that way at rest, a question for the
-// calibration (KNOWN_ISSUES 4), not for this sentence.
+// own TYPICAL (power 0.75) went further (23/19%) but B fell to 19%. Counting each person (the likeness
+// groups) once instead of each record: eye size or cheekbones 45 -> 23%, no part above 7%. Per record the
+// drooping mouth corner then leads most often (18%), but only because one group of 20 records (a teammate
+// testing again and again, mouth corners down every time) weighs 20 times; the mouthLift centre is the
+// middle of the people, not off.
 export const TYPICAL_CAP = 0.45;
 
 /** How strongly a part is put forward for the first sentence. */
