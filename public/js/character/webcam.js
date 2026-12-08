@@ -1,4 +1,4 @@
-import { prepareCamera, runCamera } from "../../../src/engine/camera-runner.js";
+import { runCamera } from "../../../src/engine/camera-runner.js";
 import { TIMING } from "../config.js";
 
 const DIRECTION = {
@@ -21,16 +21,12 @@ const ERROR = {
 
 export function createWebcamCapture(video, showLine) {
   return (engine, publishProgress) => {
-    let cancelled = false;
     let run;
     let deadline;
     let lastUpdate = -Infinity;
 
     const finished = (async () => {
-      showLine("웹캠 촬영을 준비 중입니다.");
       try {
-        await prepareCamera();
-        if (cancelled) return null;
         showLine("웹캠 접근을 허용하고 정면을 보세요.");
         run = runCamera({
           engine,
@@ -64,7 +60,6 @@ export function createWebcamCapture(video, showLine) {
     return {
       finished,
       stop() {
-        cancelled = true;
         clearTimeout(deadline);
         run?.stop();
       },
