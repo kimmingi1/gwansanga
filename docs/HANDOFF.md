@@ -23,7 +23,7 @@
 
 새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
 
-열린 것 (2026-12-08): #16(`claude/camera-runner-followup`, 카메라 실행기 후속. #15가 병합된 뒤 push한 리뷰 반영분), 이 문서를 고치는 PR(`claude/handoff-camera-api`).
+열린 것 (2026-12-08): #16(`claude/camera-runner-followup`, 카메라 실행기 후속. #15가 병합된 뒤 push한 리뷰 반영분), 이 문서를 고치는 PR(#17, `claude/handoff-camera-api`), #18(`claude/reading-path`, 풀이 경로 확인 화면, KNOWN_ISSUES 5), #19(`claude/grandma-voice`, 풀이 문장을 무당 할머니 말투로).
 
 병합된 것:
 
@@ -189,7 +189,8 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [ ] 음성 합성과 립싱크(`Utterance.lines[].text`), `speech.line` 보내기
 - [ ] 분석 화면을 `reading`, `answer.start`, `speech.line`, `focus`, `sync` 메시지로 그리기, 다 그리면 `rendered` 보내기, `sample.js` 지우기
   - 2026-12-06 Codex가 다음 일로 잡음: 샘플 데이터로 두 화면이 같은 풀이와 근거를 보이는 데모. 풀이 문장과 근거는 손으로 쓴 `sample.js`가 아니라 엔진에서 받는다(`startMeasurement({ source: "sample" })` → `addValues`, `tests/sync.e2e.mjs`에 같은 길이 있음). PR #6 댓글에서 Claude가 부탁함
-- [ ] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, `answer.end`의 `outcome`과 상관없이 `answerDone`
+- [x] host: `hello`에 `sync`로 답하기, `rendered`(또는 대기 시간)로 `analysisShown`, 답이 끝나면 `answerDone`(PR #14, `public/js/character/exhibit-session.js`. Claude가 코드로 확인함). 답하는 중 상태가 바뀌면 `answer.end`를 `interrupted`로 보낸다
+- [ ] 음성 합성이 붙으면: 말하는 중 오류나 끊김에서도 `answer.end`와 `answerDone`이 나가는지 확인
 - [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
 - [ ] `sync.e2e.mjs`를 Playwright가 있는 곳에서 한 번 돌려 보기(아직 아무도 못 돌림)
 - [ ] 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경(`contract:` PR)
