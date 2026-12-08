@@ -252,8 +252,9 @@ test("마감 뒤에 판독이 오류로 끝나면 오류가 아니라 시간 제
     const until = performance.now() + 40; while (performance.now() < until);
     return Promise.reject(new Error("late"));
   } };
-  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: failing, openStream: fakeCamera().open, nextFrame: () => new Promise((r) => setTimeout(r, 1)), timeLimitMs: 20 });
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: failing, openStream: fakeCamera().open, nextFrame: () => Promise.resolve(), timeLimitMs: 20 });
   assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
+  assert.equal(reads, 2); // 둘째 판독(마감을 넘겨 오류)을 실제로 거쳐 끝났다
 });
 
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
