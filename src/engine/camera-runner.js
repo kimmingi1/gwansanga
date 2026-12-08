@@ -165,6 +165,8 @@ export function runCamera({
   };
   let limit = null; // 얼굴을 처음 본 뒤 시간 제한 타이머. 새 장면이 끊겨도(카메라 멈춤) 끝나게 한다
   let expired = false;
+  // 같은 마감의 실제 시각. 판독(detectForVideo)은 동기라 그동안 타이머가 못 돌므로, 판독 직후에 이것으로 다시 본다
+  let deadline = null;
   const run = {
     session,
     stop() { stopped = true; clearTimeout(limit); release(); if (current === run) current = null; wake?.(); },
@@ -211,10 +213,13 @@ export function runCamera({
         if (readError) throw readError;
         if (stopped) break;
         if (cutting) return end("cut");
-        if (expired) return end("time");
+        if (expired || (deadline !== null && performance.now() >= deadline)) return end("time"); // 마감 뒤 끝난 판독은 버린다
         if (!seen) continue;
         if (seen.landmarks) firstFace ??= t;
-        if (firstFace !== null && limit === null) limit = setTimeout(() => { expired = true; wake?.(); }, timeLimitMs);
+        if (firstFace !== null && limit === null) {
+          deadline = performance.now() + timeLimitMs;
+          limit = setTimeout(() => { expired = true; wake?.(); }, timeLimitMs);
+        }
         const report = session.addFrame({ landmarks: seen.landmarks, width: seen.width, height: seen.height, t, blend: seen.blend, light: seen.light });
         if (!report.ok && report.reason) refused.set(report.reason, (refused.get(report.reason) ?? 0) + 1);
         onFrame({ report, face: faceOf(seen.landmarks, seen.width, seen.height), tier: session.tier, t });

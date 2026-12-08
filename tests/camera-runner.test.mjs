@@ -165,6 +165,18 @@ test("얼굴을 본 뒤 판독이 멈추거나 늦어져도 시간 제한에 끝
   assert.equal(counted, 1); // 제한 뒤에 도착한 판독은 onFrame에도 측정에도 안 들어간다
 });
 
+test("판독이 동기로 오래 걸려 타이머가 못 돌아도, 마감 뒤에 끝난 판독은 세지 않는다", async () => {
+  let reads = 0; let counted = 0;
+  const busy = { async read() { // 실제 detectForVideo처럼 동기로 붙잡는다
+    reads += 1;
+    if (reads > 1) { const until = performance.now() + 40; while (performance.now() < until); }
+    return face(0);
+  } };
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: busy, openStream: fakeCamera().open, nextFrame: () => Promise.resolve(), timeLimitMs: 20, onFrame: () => { counted += 1; } });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
+  assert.equal(counted, 1);
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });
