@@ -8,10 +8,10 @@
 
 | 것 | 상태 |
 |---|---|
-| 두 화면 뼈대(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 카메라, 마이크, 실제 풀이는 아직 연결 안 됨 |
+| 두 화면(`public/`) | 동작. 버튼(`?dev=1`)이나 `?auto=1`로 일곱 단계를 돈다. 노트북 웹캠 촬영과 엔진 풀이가 분석 화면까지 이어짐(PR #14, 실물 웹캠으로는 아직 확인 전). 마이크(음성 대화)는 아직 |
 | 관상 엔진(`src/engine/`) | 중간전시 저장소에서 가져옴(PR #1, `main`에 병합됨). 이 저장소 경로로 고쳤고 시험이 돈다 |
 | 공통 인터페이스(`src/engine/api.js`) | 만듦(`main`에 병합됨). 측정 → 풀이 → 답이 node에서 한 바퀴 돈다 |
-| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음) |
+| 카메라 실행기(`src/engine/camera-runner.js`) | 만듦(PR #6, `main`에 병합됨). 진짜 얼굴로 정면과 양옆이 모여 `done`과 풀이가 나온다(2026-12-06, 품질 0.76). 휴대폰 세로 화면에서 늘 "멀다"던 것을 고쳤다(고친 뒤 휴대폰으로 확인했다는 기록은 아직 없음). `api.js`에서 내보내고, 장면이 모자라면 `failed`와 `reason`으로 끝난다(PR #15). 카메라나 판독이 멈춰도 시간 제한에 끝나고, 같은 `<video>`로 다시 찍어도 앞 촬영이 새 촬영을 끊지 않는다(PR #15, #16) |
 | 카메라 시험 페이지 | https://kimmingi1.github.io/gwansanga/tests/camera-runner.test.html (GitHub Pages, `main`에서 내보냄). 팀원이 각자 기기에서 "연속 촬영"을 하고 "결과 복사"한 것을 사람에게 보낸다. 사진과 영상은 저장하지도 보내지도 않는다 |
 | 같은 사람 재촬영 안정성(KNOWN_ISSUES 1) | 실제 기록으로 확인함(중간전시 기록 140건, 팀원 5명 × 5번). 첫 문장이 같은 비율 약 36~50%, 반대로 말한 경우는 거의 없음. 지금 수준으로 두기로 함(2026-12-07, 사람). 눈꼬리 `REPEAT`만 고침(PR #8) |
 | PR 교차 자동 리뷰(`.github/workflows/cross-agent-pr-review*.yml`) | 켜짐(PR #7, #11). 같은 저장소 브랜치에서 저장소 주인 계정(kimmingi1)이 `main`으로 연 PR 중 `claude/*`는 Codex가, `codex/*`는 Claude가 새 커밋마다 검토해 같은 PR에 리뷰를 단다. 다른 계정이 연 PR, fork에서 온 PR, 초안 PR, 다른 이름의 브랜치는 검토하지 않는다. PR 쪽 신호(`pull_request`, 비밀값 없음)가 기본 브랜치의 리뷰(`workflow_run`)를 깨우므로 PR이 리뷰 워크플로를 바꿀 수 없다. 리뷰가 실패해도 PR 검사 목록에는 안 보이고 Actions 탭에만 남는다. API 키와 크레딧은 사람이 관리(Anthropic, OpenAI 각각 API 결제, 구독과 별개) |
@@ -23,7 +23,7 @@
 
 새 작업은 모두 `main`에서 브랜치를 딴다(AGENTS.md 3절).
 
-열린 것 (2026-12-07): 이 문서를 고치는 PR(`claude/handoff-posecompare`)뿐.
+열린 것 (2026-12-08): #16(`claude/camera-runner-followup`, 카메라 실행기 후속. #15가 병합된 뒤 push한 리뷰 반영분), 이 문서를 고치는 PR(`claude/handoff-camera-api`).
 
 병합된 것:
 
@@ -39,6 +39,9 @@
 | #8 | `claude/reading-stability` | 눈꼬리 `REPEAT` 0.25 → 0.85, 실제 재촬영 기록 분석(`tools/real-repeats.mjs`), KNOWN_ISSUES 1 |
 | #9 | `claude/handoff-camera-done` | 이 문서를 카메라 실행기와 재촬영 분석 뒤 상태로 |
 | #11 | `codex/fix-review-trigger` | 교차 리뷰를 신호(`pull_request`)와 리뷰(`workflow_run`)로 나눔(GitHub가 공개 저장소의 `pull_request_target`을 막아서, 이슈 #10) |
+| #13 | `claude/handoff-posecompare` | 웃는 얼굴 비교를 넣지 않기로 한 결정, 이 문서를 병합 뒤 상태로 |
+| #14 | `codex/exhibit-webcam` | 노트북 웹캠 촬영을 전시 분석 화면에 연결(촬영 안내, 진행률, 권한 오류 뒤 다시 찍기, 분석 창 새로고침 복원, 주제 선택) |
+| #15 | `claude/camera-api` | 카메라 함수를 `api.js`에서 내보내기, 장면이 모자라면 `failed`, 시간 제한을 실제 시각으로, 시험 페이지 고침(Codex 리뷰 여러 차례 반영) |
 
 **겹쳐 쌓은 PR 병합 주의.** #2는 #1 위에, #3은 #2 위에 쌓여 있었다. #1을 병합해도 GitHub가 #2의 기준을 `main`으로 바꾸지 않아서(기준 브랜치를 지우지 않으면 바뀌지 않는다) #2, #3이 중간 브랜치에 병합됐고, #4로 다시 `main`에 옮겼다. 앞으로 PR을 겹쳐 쌓으면, 앞 PR을 병합한 뒤 다음 PR의 기준을 `main`으로 바꾸고(제목 옆 Edit) 병합한다.
 
@@ -85,6 +88,7 @@ public/              전시 화면 (브라우저 두 창)
   js/lines.js        상황 대사(임시)                                Codex
   js/sample.js       샘플 분석(엔진 연결 뒤 지움)                    Codex
   js/dev.js          개발용 조작판                                  Codex
+  js/character/      웹캠 촬영(webcam.js), 전시 진행(exhibit-session.js)  Codex (AGENTS.md 2절 목록에 아직 없음)
 src/
   contract/          schema.js(데이터), events.js(메시지)           공유
   engine/            관상 엔진                                      Claude
@@ -158,7 +162,9 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] 옛 측정 데이터 내보내기 받음(CSV 149건, 2026-12-06). 저장소에는 넣지 않고 사람의 컴퓨터에 둔다(DECISIONS 7)
 - [x] PR #6, #7 병합, Pages를 `main`으로 옮김(2026-12-07)
 - [x] PR #8, #9, #11 병합(2026-12-07)
-- [ ] `.github/**`의 주인 정하기(AGENTS.md 2절 목록에 없음). 정하면 `contract:` PR로 AGENTS.md에 적는다
+- [x] PR #13, #14, #15 병합(2026-12-07~08)
+- [ ] #16 병합(카메라 실행기 후속)
+- [ ] AGENTS.md 2절 목록에 없는 경로의 주인 정하기: `.github/**`(자동 리뷰), `public/js/character/**`(#14에서 Codex가 만듦). 정하면 `contract:` PR로 AGENTS.md에 적는다
 - [x] 자동 리뷰 첫 실행 확인: Claude 쪽은 #11, Codex 쪽은 #12(시험)와 새 구조(`workflow_run`)로 #9에서 리뷰가 붙음(2026-12-07)
 - [ ] 3D 스캐너 기종과 출력 형식
 
@@ -168,6 +174,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] 웃는 얼굴 비교(`PoseCompare`): **넣지 않는다**(2026-12-07, 사람이 정함). 중간전시 기록 108건으로 웃는 얼굴 값(`smileLift`, `smileWiden`)과 턱 힘주기 값을 넣고 뺐을 때 첫 문장과 다섯 주제의 답이 한 건도 바뀌지 않았다. 그 값을 쓰는 문장(`extras.js`)은 옛 카드 풀이에만 이어져 있고 관상가의 답(`Utterance`)에는 닿지 않는다. 촬영이 몇 초 짧아지고 안내 단계가 하나 준다. 코드(`capture.js`의 `PoseCompare`)는 남겨 둔다. 관상가 말투로 다시 쓰면서 "웃을 때 인상" 같은 말을 넣고 싶으면 그때 붙인다. 참고: 실제 기록의 `smileLift`는 평균 4.2, 편차 2.1로 어림 기준(`POSED_CALIBRATION` 4.0, 2.0)과 거의 같다
 - [ ] 풀이 문장을 관상가 말투로 다시 쓰기(`talk/spoken.js`, `facets.js`, `closing.js`), 근거를 먼저 대는 순서(KNOWN_ISSUES 1, 2). `Utterance` 모양은 그대로
 - [x] 같은 사람을 다시 찍으면 풀이가 바뀌는 문제(KNOWN_ISSUES 1): 실제 기록으로도 틀리게 말하기보다 먼저 말하는 부위(주로 두 번째)가 바뀐다. 눈꼬리 `REPEAT`만 고치고 첫 문장 고르기는 그대로(사람이 정함, PR #8). 연속 촬영 기록이 더 오면 `tools/real-repeats.mjs`와 함께 다시 본다. 반대로 말한 한 건(얼굴 폭이 다르게 잡힌 것으로 보임)이 또 나오면 측정 쪽을 본다
+- [x] 카메라 함수를 `api.js`에서 내보내고, 장면이 모자라면 `failed`로 끝내기(Codex가 #14에서 부탁함, PR #15, 후속 #16)
 - [ ] 자세 보정 부호 확인(KNOWN_ISSUES 3)
 - [ ] 기준값 재계산(KNOWN_ISSUES 4). 데이터는 받았지만 140건은 이미 반영돼 있고 새 기록은 9건뿐이라 미룸. 전시 기록이 더 쌓이면 한다. `engine.test.html`의 알려진 실패 2개도 이때
 - [ ] Codex가 두 화면 데모에 쓸 샘플 얼굴(값 묶음)을 부탁하면 만들기
@@ -185,6 +192,7 @@ tools/               가져오기 스크립트, legacy/ 문구·기준값 도구
 - [x] `contract:` PR: `sync.e2e.mjs`가 저장소 맨 위를 내보내게, 엔진을 쓰는 통합 시험 추가(#3)
 - [ ] `sync.e2e.mjs`를 Playwright가 있는 곳에서 한 번 돌려 보기(아직 아무도 못 돌림)
 - [ ] 답하는 중 새 질문으로 넘어가기가 필요하면 `flow.js` 변경(`contract:` PR)
-- [ ] host: 측정 단계에서 `runCamera({ engine, video, onFrame })`(`api.js`에서 가져옴), 화면 시간 제한에는 `run.cut()`, 손님이 떠나면 `run.stop()`. `outcome`이 `failed`면 `measureFailed`로 다시 찍기(`reason`으로 안내). 측정을 쓸지는 화면이 따로 판정하지 않는다(CONTRACT.md 2절 "카메라 실행기")
+- [x] host: 측정 단계에서 `runCamera`(`api.js`에서 가져옴), 화면 시간 제한에 `run.cut()`, `failed`면 다시 찍기(PR #14, `public/js/character/webcam.js`). 실물 웹캠으로는 아직 확인 전
+- [ ] 웹캠 촬영 다듬기(PR #14에 Claude가 남긴 제안): 화면 시간 제한(`measureHardLimitMs`)이 권한 대기 중에도 돌아 `failed`/`none` 안내가 실제 이유와 어긋날 수 있음, `ADVICE`에 `yaw`, `pitch-up`, `pitch-down`, `roll`, `blink`, `smile`, `mouth-open`, `frown` 안내가 없음
 - [ ] 촬영 안내 대사: `onFrame`의 `report.reason`, `report.nextZone`, `face`를 관상가의 말과 몸짓으로
 - [ ] 입장·퇴장 감지(`personEntered`, `personLeft`)
