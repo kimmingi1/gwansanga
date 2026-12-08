@@ -163,9 +163,11 @@ export function runCamera({
     stream = null;
     if (video && "srcObject" in video) video.srcObject = null;
   };
+  let limit = null; // 얼굴을 처음 본 뒤 시간 제한 타이머. 새 장면이 끊겨도(카메라 멈춤) 끝나게 한다
+  let expired = false;
   const run = {
     session,
-    stop() { stopped = true; release(); if (current === run) current = null; wake?.(); },
+    stop() { stopped = true; clearTimeout(limit); release(); if (current === run) current = null; wake?.(); },
     /** 다음 프레임에서 모은 데까지로 끝낸다(카메라가 아직 안 열렸으면 열리자마자). */
     cut() { cutting = true; wake?.(); },
     finished: null,
@@ -200,10 +202,12 @@ export function runCamera({
         wake = null;
         if (stopped) break;
         if (cutting) return end("cut");
+        if (expired) return end("time");
         const t = now();
         const seen = await frames.read(t);
         if (!seen || stopped) continue;
         if (seen.landmarks) firstFace ??= t;
+        if (firstFace !== null && limit === null) limit = setTimeout(() => { expired = true; wake?.(); }, timeLimitMs);
         const report = session.addFrame({ landmarks: seen.landmarks, width: seen.width, height: seen.height, t, blend: seen.blend, light: seen.light });
         if (!report.ok && report.reason) refused.set(report.reason, (refused.get(report.reason) ?? 0) + 1);
         onFrame({ report, face: faceOf(seen.landmarks, seen.width, seen.height), tier: session.tier, t });

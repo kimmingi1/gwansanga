@@ -103,6 +103,7 @@ const show = ({ report, face, tier, t }) => {
 };
 $("start").onclick = async () => {
   $("outcome").textContent = "-"; $("out").textContent = "";
+  report = null; $("copy").disabled = true; // 앞 촬영 결과를 이번 것으로 잘못 복사하지 않게
   voice = troubleVoice();
   run = runCamera({ engine, video: $("video"), onFrame: show });
   try {
@@ -143,8 +144,10 @@ $("repeat").onclick = async () => {
       await new Promise((r) => setTimeout(r, 1000));
     }
     retry = null;
+    if (!repeating) break; // 기다리는 중에 멈춤을 눌렀다
     $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
     const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
+    if (!repeating) break;
     voice = troubleVoice();
     run = runCamera({ engine: one, video: $("video"), onFrame: show });
     let finished;

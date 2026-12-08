@@ -144,6 +144,13 @@ test("새 장면이 끝내 안 와도(카메라 멈춤) stop()과 cut()은 바�
   assert.equal((await b.finished).outcome, "stopped");
 });
 
+test("얼굴을 본 뒤 새 장면이 끊겨도(카메라 멈춤) 시간 제한에 끝난다", async () => {
+  let calls = 0;
+  const once = () => (calls++ === 0 ? Promise.resolve() : new Promise(() => {})); // 첫 장면 뒤로 멈춤
+  const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([face(0)]), openStream: fakeCamera().open, nextFrame: once, timeLimitMs: 20 });
+  assert.deepEqual(await run.finished, { outcome: "failed", measurement: null, reason: null });
+});
+
 test("카메라를 못 열면 finished가 오류로 끝난다", async () => {
   const run = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes([null]), openStream: async () => { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); }, ...quick });
   await assert.rejects(run.finished, { name: "NotAllowedError" });
