@@ -2,12 +2,13 @@ import { message, validateMessage } from "../../../src/contract/events.js";
 import { createEngine, loadPartsContent } from "../../../src/engine/api.js";
 import { TOPICS } from "../config.js";
 
-const VALUES = { noseWidth: 25, eyeSize: 21, jawCheek: 83, lowerThird: 42 };
-const YAW = [0, 14, -14];
+const VALUES = { noseWidth: 25, eyeSize: 21, jawCheek: 83, lowerThird: 42 }; // ARTIFICIAL: 시연용 얼굴 비율
+const YAW = [0, 14, -14]; // ARTIFICIAL: 시연용 촬영 각도
 const RENDER_TIMEOUT_MS = 1500; // ARTIFICIAL: 분석 창 없이도 샘플 진행
 const LINE_MS = 2200; // ARTIFICIAL: 음성 없는 자막 데모
 
 export async function mountExhibitSession(host, bus, showLine, { capture } = {}) {
+  // ARTIFICIAL: 샘플 풀이의 문장 선택을 재현할 수 있게 고정한다.
   const engine = createEngine({ content: await loadPartsContent(), random: capture ? Math.random : () => 0.42 });
   let reading = null;
   let camera = null;
@@ -27,7 +28,7 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
     const line = utterance.lines[index];
     if (!line) {
       finishAnswer("done");
-      host.apply("answerDone");
+      timer = setTimeout(() => host.apply("answerDone"), 0);
       return;
     }
     answer.index = index;
@@ -62,6 +63,7 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
     if (state === "analyzing") {
       if (!capture) {
         const session = engine.startMeasurement({ source: "sample" });
+        // ARTIFICIAL: 시연용 프레임 수와 간격.
         for (let i = 0; i < 60; i += 1) {
           session.addValues({ values: VALUES, pose: { yaw: YAW[i % 3], pitch: 0, roll: 0 }, t: i * 33 });
         }
@@ -73,7 +75,7 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
     }
     if (state === "answering") {
       if (!reading || !TOPICS.some(({ id }) => id === topic)) {
-        host.apply("answerDone");
+        timer = setTimeout(() => host.apply("answerDone"), 0);
         return;
       }
       const utterance = engine.answer(reading, topic);
