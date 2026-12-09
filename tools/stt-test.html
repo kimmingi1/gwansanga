@@ -82,9 +82,14 @@ async function start(by) {
   rec = r;
   $("talk").classList.add("on");
   try {
+    // 누른 순간(첫 await 전)에 오디오를 켜 둔다. 권한을 기다리다 사용자 활성화가 끝나면 suspended로 남을 수 있다.
+    r.ctx = new AudioContext({ sampleRate: 16000 });
+    const resumed = r.ctx.resume();
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     if (r.cancelled) { release(r); return; }
-    r.ctx = new AudioContext({ sampleRate: 16000 });
+    await resumed;
+    if (r.cancelled) { release(r); return; }
+    if (r.ctx.state !== "running") throw new Error("오디오가 켜지지 않았습니다. 페이지를 한 번 누른 뒤 다시 해 주세요");
     const src = r.ctx.createMediaStreamSource(r.stream);
     r.node = r.ctx.createScriptProcessor(1024, 1, 1) /* 64ms 블록 */;
     r.node.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
