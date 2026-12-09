@@ -41,50 +41,69 @@ const results = [];
 
 $("load").onclick = async () => {
   $("load").disabled = true; $("talk").disabled = true;
-  modelName = `${$("model").value} (${$("device").value})`;
+  const name = `${$("model").value} (${$("device").value})`; // 다 읽은 뒤에 asr와 함께 바꾼다
   $("status").textContent = "읽는 중… (처음이면 내려받기 때문에 오래 걸립니다)";
   const t0 = performance.now();
   try {
-    asr = await pipeline("automatic-speech-recognition", $("model").value, { device: $("device").value, dtype: "q8" });
+    const next = await pipeline("automatic-speech-recognition", $("model").value, { device: $("device").value, dtype: "q8" });
+    asr = next; modelName = name;
     $("status").textContent = `읽음: ${modelName}, ${((performance.now() - t0) / 1000).toFixed(1)}초`;
     $("talk").disabled = false;
   } catch (error) {
     $("status").textContent = `실패: ${error.message}`;
+    $("talk").disabled = !asr; // 앞서 읽은 모델은 그대로 쓸 수 있다
   } finally { $("load").disabled = false; }
 };
 
+// 녹음 한 번의 상태. 권한을 기다리는 동안 손을 떼면 cancelled로 표시하고, 늦게 온 마이크는 바로 끈다.
 let rec = null;
+function release(r) {
+  r.node?.disconnect(); r.stream?.getTracks().forEach((t) => t.stop());
+  if (r.ctx && r.ctx.state !== "closed") r.ctx.close();
+}
 async function start() {
   if (!asr || rec) return;
+  const r = { asr, model: modelName, chunks: [], cancelled: false, ready: false };
+  rec = r;
   $("talk").classList.add("on");
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  const ctx = new AudioContext({ sampleRate: 16000 });
-  const src = ctx.createMediaStreamSource(stream);
-  const node = ctx.createScriptProcessor(4096, 1, 1);
-  const chunks = [];
-  node.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-  src.connect(node); node.connect(ctx.destination);
-  rec = { stream, ctx, node, chunks };
+  try {
+    r.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    if (r.cancelled) { release(r); return; }
+    r.ctx = new AudioContext({ sampleRate: 16000 });
+    const src = r.ctx.createMediaStreamSource(r.stream);
+    r.node = r.ctx.createScriptProcessor(4096, 1, 1);
+    r.node.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(r.node); r.node.connect(r.ctx.destination);
+    r.ready = true;
+  } catch (error) {
+    release(r);
+    if (rec === r) rec = null;
+    $("talk").classList.remove("on");
+    $("status").textContent = `마이크를 열지 못했습니다: ${error.message}`;
+  }
 }
 async function stop() {
-  if (!rec) return;
-  const { stream, ctx, node, chunks } = rec; rec = null;
+  const r = rec;
+  if (!r) return;
+  rec = null;
   $("talk").classList.remove("on");
-  node.disconnect(); stream.getTracks().forEach((t) => t.stop()); await ctx.close();
-  const audio = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
-  let o = 0; for (const c of chunks) { audio.set(c, o); o += c.length; }
+  r.cancelled = true;
+  if (!r.ready) { release(r); return; } // 권한을 기다리는 중이었으면 녹음 없이 끝낸다
+  release(r);
+  const audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0; for (const c of r.chunks) { audio.set(c, o); o += c.length; }
   if (audio.length < 16000 * 0.3) return; // 너무 짧음
   $("status").textContent = "알아듣는 중…";
   const t0 = performance.now();
-  const { text } = await asr(audio, { language: "korean", task: "transcribe" });
-  const row = { n: results.length + 1, text: text.trim(), topic: topicOf(text), spokenS: +(audio.length / 16000).toFixed(1), tookS: +((performance.now() - t0) / 1000).toFixed(2), model: modelName };
+  const { text } = await r.asr(audio, { language: "korean", task: "transcribe" }); // 녹음을 시작할 때의 모델로 알아듣는다
+  const row = { n: results.length + 1, text: text.trim(), topic: topicOf(text), spokenS: +(audio.length / 16000).toFixed(1), tookS: +((performance.now() - t0) / 1000).toFixed(2), model: r.model };
   results.push(row);
   const tr = document.createElement("tr");
   for (const v of [row.n, row.text, row.topic, `${row.spokenS}초`, `${row.tookS}초`, row.model]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
   $("rows").prepend(tr);
   $("status").textContent = `읽음: ${modelName}`;
 }
-$("talk").onpointerdown = start; $("talk").onpointerup = stop; $("talk").onpointerleave = stop;
+$("talk").onpointerdown = start; $("talk").onpointerup = stop; $("talk").onpointerleave = stop; $("talk").onpointercancel = stop;
 addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !$("talk").disabled) { e.preventDefault(); start(); } });
 addEventListener("keyup", (e) => { if (e.code === "Space") { e.preventDefault(); stop(); } });
 $("copy").onclick = async () => {
