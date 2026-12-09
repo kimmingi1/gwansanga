@@ -25,6 +25,7 @@
   계산 <select id="device"><option value="wasm">CPU</option><option value="webgpu">그래픽(WebGPU)</option></select>
   <button id="load">모델 읽기</button> <span id="status">아직 안 읽음</span>
 </p>
+<p class="note">처음 누를 때 마이크 허용 창이 뜨면, 허용을 누른 뒤 단추를 다시 누른 채 말해 주세요.</p>
 <p><button id="talk" disabled>누르고 있는 동안 말하기</button> <span class="note">단추를 누른 채로 "제 성격이 궁금해요"처럼 말하고 떼세요. 스페이스 키도 됩니다. 한 번에 29초까지 녹음하고, 넘으면 저절로 끝납니다.</span></p>
 <table><thead><tr><th>#</th><th>알아들은 말</th><th>고른 주제(시험용)</th><th>말한 길이</th><th>알아듣는 데 걸린 시간</th><th>모델</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="note">주제는 시험용 낱말 찾기로만 고릅니다(실제 주제 고르기는 Codex 몫). 결과 표는 이 페이지를 닫으면 사라집니다. "결과 복사"는 글과 시간만 복사합니다(소리는 담지 않음).</p>
@@ -67,7 +68,7 @@ $("load").onclick = async () => {
 };
 
 // 녹음 한 번의 상태. 권한을 기다리는 동안 손을 떼면 cancelled로 표시하고, 늦게 온 마이크는 바로 끈다.
-const MAX_S = 29; // 녹음은 29초에서 끊는다(꼬리 0.2초를 더해도 30초 안)
+const MAX_S = 29; // 녹음은 29초에서 끊는다(꼬리 0.2초를 더해도 위스퍼가 한 번에 듣는 30초 안)
 let rec = null;
 let tail = null; // 손을 뗀 뒤 말끝을 받는 중인 녹음. 이때도 창을 떠나면 버린다
 let busy = false; // 알아듣는 중에는 다음 녹음과 모델 읽기를 막아 시간 비교가 섞이지 않게 한다
@@ -91,7 +92,7 @@ async function start(by) {
     if (r.cancelled) { release(r); return; }
     if (r.ctx.state !== "running") throw new Error("오디오가 켜지지 않았습니다. 페이지를 한 번 누른 뒤 다시 해 주세요");
     const src = r.ctx.createMediaStreamSource(r.stream);
-    r.node = r.ctx.createScriptProcessor(1024, 1, 1) /* 64ms 블록 */;
+    r.node = r.ctx.createScriptProcessor(1024, 1, 1) /* 64ms 블록. ARTIFICIAL: 말끝 잘림을 줄이려 고른 크기 */;
     r.node.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(r.node); r.node.connect(r.ctx.destination);
     r.ready = true;
@@ -110,16 +111,20 @@ async function stop(by) {
   rec = null;
   $("talk").classList.remove("on");
   r.cancelled = true;
-  if (!r.ready) { release(r); return; } // 권한을 기다리는 중이었으면 녹음 없이 끝낸다
+  if (!r.ready) { // 권한을 기다리는 중이었으면 녹음 없이 끝낸다(처음 허용할 때 흔하다)
+    release(r);
+    $("status").textContent = "마이크를 준비하는 중에 단추를 뗐습니다. 마이크를 허용했으면 단추를 다시 누른 채 말해 주세요.";
+    return;
+  }
   busy = true; tail = r; // 꼬리를 받는 동안에도 다음 녹음을 막는다
-  await new Promise((done) => setTimeout(done, 200)); // 말끝이 잘리지 않게 마지막 블록까지 받은 뒤 끈다
+  await new Promise((done) => setTimeout(done, 200)); // 말끝이 잘리지 않게 마지막 블록까지 받은 뒤 끈다. ARTIFICIAL: 200ms는 시험용으로 정한 값
   if (tail === r) tail = null;
   release(r);
   if (r.dropped) { busy = false; return; } // 꼬리를 받는 중에 취소됐으면 알아듣지 않는다
   let audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
   let o = 0; for (const c of r.chunks) { audio.set(c, o); o += c.length; }
   if (audio.length > 16000 * 30) audio = audio.subarray(0, 16000 * 30); // 혹시 넘쳐도 알아듣는 만큼만 적는다
-  if (audio.length < 16000 * 0.3) { busy = false; return; } // 너무 짧음
+  if (audio.length < 16000 * 0.3) { busy = false; return; } // 너무 짧음. ARTIFICIAL: 0.3초는 시험용으로 정한 값
   busy = true; $("talk").disabled = true; $("load").disabled = true;
   $("status").textContent = "알아듣는 중…";
   const t0 = performance.now();
