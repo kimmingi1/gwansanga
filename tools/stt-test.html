@@ -47,7 +47,13 @@ $("load").onclick = async () => {
   $("status").textContent = "읽는 중… (처음이면 내려받기 때문에 오래 걸립니다)";
   const t0 = performance.now();
   try {
-    const { pipeline } = await import(LIB);
+    let pipeline;
+    try { ({ pipeline } = await import(LIB)); } catch {
+      // 브라우저가 실패한 모듈을 기억해 같은 페이지에서는 다시 받지 않는다
+      $("status").textContent = "위스퍼 도구를 받지 못했습니다. 인터넷을 확인하고 페이지를 새로 고친 뒤 다시 읽어 주세요.";
+      $("talk").disabled = !asr;
+      return;
+    }
     const next = await pipeline("automatic-speech-recognition", model, { device, dtype: "q8" });
     const old = asr;
     asr = next; modelName = name;
@@ -77,7 +83,7 @@ async function start(by) {
     if (r.cancelled) { release(r); return; }
     r.ctx = new AudioContext({ sampleRate: 16000 });
     const src = r.ctx.createMediaStreamSource(r.stream);
-    r.node = r.ctx.createScriptProcessor(4096, 1, 1);
+    r.node = r.ctx.createScriptProcessor(1024, 1, 1) /* 64ms 블록 */;
     r.node.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(r.node); r.node.connect(r.ctx.destination);
     r.ready = true;
@@ -96,10 +102,12 @@ async function stop(by) {
   $("talk").classList.remove("on");
   r.cancelled = true;
   if (!r.ready) { release(r); return; } // 권한을 기다리는 중이었으면 녹음 없이 끝낸다
+  busy = true; // 꼬리를 받는 동안에도 다음 녹음을 막는다
+  await new Promise((done) => setTimeout(done, 200)); // 말끝이 잘리지 않게 마지막 블록까지 받은 뒤 끈다
   release(r);
   const audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
   let o = 0; for (const c of r.chunks) { audio.set(c, o); o += c.length; }
-  if (audio.length < 16000 * 0.3) return; // 너무 짧음
+  if (audio.length < 16000 * 0.3) { busy = false; return; } // 너무 짧음
   busy = true; $("talk").disabled = true; $("load").disabled = true;
   $("status").textContent = "알아듣는 중…";
   const t0 = performance.now();
