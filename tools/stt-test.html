@@ -40,6 +40,7 @@ let asr = null; let modelName = "";
 const results = [];
 
 $("load").onclick = async () => {
+  if (busy || rec) return;
   $("load").disabled = true; $("talk").disabled = true;
   const name = `${$("model").value} (${$("device").value})`; // 다 읽은 뒤에 asr와 함께 바꾼다
   $("status").textContent = "읽는 중… (처음이면 내려받기 때문에 오래 걸립니다)";
@@ -57,12 +58,13 @@ $("load").onclick = async () => {
 
 // 녹음 한 번의 상태. 권한을 기다리는 동안 손을 떼면 cancelled로 표시하고, 늦게 온 마이크는 바로 끈다.
 let rec = null;
+let busy = false; // 알아듣는 중에는 다음 녹음과 모델 읽기를 막아 시간 비교가 섞이지 않게 한다
 function release(r) {
   r.node?.disconnect(); r.stream?.getTracks().forEach((t) => t.stop());
   if (r.ctx && r.ctx.state !== "closed") r.ctx.close();
 }
 async function start() {
-  if (!asr || rec) return;
+  if (!asr || rec || busy) return;
   const r = { asr, model: modelName, chunks: [], cancelled: false, ready: false };
   rec = r;
   $("talk").classList.add("on");
@@ -93,9 +95,18 @@ async function stop() {
   const audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
   let o = 0; for (const c of r.chunks) { audio.set(c, o); o += c.length; }
   if (audio.length < 16000 * 0.3) return; // 너무 짧음
+  busy = true; $("talk").disabled = true; $("load").disabled = true;
   $("status").textContent = "알아듣는 중…";
   const t0 = performance.now();
-  const { text } = await r.asr(audio, { language: "korean", task: "transcribe" }); // 녹음을 시작할 때의 모델로 알아듣는다
+  let text;
+  try {
+    ({ text } = await r.asr(audio, { language: "korean", task: "transcribe" })); // 녹음을 시작할 때의 모델로 알아듣는다
+  } catch (error) {
+    $("status").textContent = `알아듣기 실패: ${error.message}`;
+    return;
+  } finally {
+    busy = false; $("talk").disabled = !asr; $("load").disabled = false;
+  }
   const row = { n: results.length + 1, text: text.trim(), topic: topicOf(text), spokenS: +(audio.length / 16000).toFixed(1), tookS: +((performance.now() - t0) / 1000).toFixed(2), model: r.model };
   results.push(row);
   const tr = document.createElement("tr");
@@ -104,6 +115,10 @@ async function stop() {
   $("status").textContent = `읽음: ${modelName}`;
 }
 $("talk").onpointerdown = start; $("talk").onpointerup = stop; $("talk").onpointerleave = stop; $("talk").onpointercancel = stop;
+// 창을 떠나면 keyup이 오지 않을 수 있으니 녹음을 버리고 마이크를 끈다
+function cancel() { const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
+addEventListener("blur", cancel);
+document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
 addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !$("talk").disabled) { e.preventDefault(); start(); } });
 addEventListener("keyup", (e) => { if (e.code === "Space") { e.preventDefault(); stop(); } });
 $("copy").onclick = async () => {
