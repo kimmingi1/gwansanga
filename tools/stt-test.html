@@ -47,7 +47,9 @@ $("load").onclick = async () => {
   const t0 = performance.now();
   try {
     const next = await pipeline("automatic-speech-recognition", $("model").value, { device: $("device").value, dtype: "q8" });
+    const old = asr;
     asr = next; modelName = name;
+    if (old && old !== next) await old.dispose?.(); // 앞 모델의 메모리와 그래픽 자원을 놓는다
     $("status").textContent = `읽음: ${modelName}, ${((performance.now() - t0) / 1000).toFixed(1)}초`;
     $("talk").disabled = false;
   } catch (error) {
@@ -116,11 +118,15 @@ async function stop() {
 }
 $("talk").onpointerdown = start; $("talk").onpointerup = stop; $("talk").onpointerleave = stop; $("talk").onpointercancel = stop;
 // 창을 떠나면 keyup이 오지 않을 수 있으니 녹음을 버리고 마이크를 끈다
-function cancel() { const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
+function cancel() { bySpace = false; const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
 addEventListener("blur", cancel);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
-addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !$("talk").disabled) { e.preventDefault(); start(); } });
-addEventListener("keyup", (e) => { if (e.code === "Space") { e.preventDefault(); stop(); } });
+// 스페이스는 말하기 단추나 빈 곳에 초점이 있을 때만 녹음한다(선택 상자·다른 단추는 그대로 쓰게).
+// 스페이스로 시작한 녹음만 스페이스를 떼면 끝낸다.
+let bySpace = false;
+const spaceOk = () => { const el = document.activeElement; return !el || el === document.body || el === $("talk"); };
+addEventListener("keydown", (e) => { if (e.code !== "Space" || e.repeat || !spaceOk() || $("talk").disabled || rec) return; e.preventDefault(); bySpace = true; start(); });
+addEventListener("keyup", (e) => { if (e.code !== "Space" || !bySpace) return; e.preventDefault(); bySpace = false; stop(); });
 $("copy").onclick = async () => {
   const text = JSON.stringify({ when: new Date().toISOString().slice(0, 10), results }, null, 1);
   try { await navigator.clipboard.writeText(text); $("status").textContent = "복사했습니다"; } catch { prompt("아래를 복사하세요", text); }
