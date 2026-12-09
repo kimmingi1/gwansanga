@@ -25,7 +25,7 @@
   계산 <select id="device"><option value="wasm">CPU</option><option value="webgpu">그래픽(WebGPU)</option></select>
   <button id="load">모델 읽기</button> <span id="status">아직 안 읽음</span>
 </p>
-<p><button id="talk" disabled>누르고 있는 동안 말하기</button> <span class="note">단추를 누른 채로 "제 성격이 궁금해요"처럼 말하고 떼세요. 스페이스 키도 됩니다.</span></p>
+<p><button id="talk" disabled>누르고 있는 동안 말하기</button> <span class="note">단추를 누른 채로 "제 성격이 궁금해요"처럼 말하고 떼세요. 스페이스 키도 됩니다. 한 번에 29초까지 녹음하고, 넘으면 저절로 끝납니다.</span></p>
 <table><thead><tr><th>#</th><th>알아들은 말</th><th>고른 주제(시험용)</th><th>말한 길이</th><th>알아듣는 데 걸린 시간</th><th>모델</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="note">주제는 시험용 낱말 찾기로만 고릅니다(실제 주제 고르기는 Codex 몫). 결과 표는 이 페이지를 닫으면 사라집니다. "결과 복사"는 글과 시간만 복사합니다(소리는 담지 않음).</p>
 <button id="copy">결과 복사</button>
@@ -67,6 +67,7 @@ $("load").onclick = async () => {
 };
 
 // 녹음 한 번의 상태. 권한을 기다리는 동안 손을 떼면 cancelled로 표시하고, 늦게 온 마이크는 바로 끈다.
+const MAX_S = 29; // 녹음은 29초에서 끊는다(꼬리 0.2초를 더해도 30초 안)
 let rec = null;
 let tail = null; // 손을 뗀 뒤 말끝을 받는 중인 녹음. 이때도 창을 떠나면 버린다
 let busy = false; // 알아듣는 중에는 다음 녹음과 모델 읽기를 막아 시간 비교가 섞이지 않게 한다
@@ -89,6 +90,7 @@ async function start(by) {
     r.node.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(r.node); r.node.connect(r.ctx.destination);
     r.ready = true;
+    setTimeout(() => { if (rec === r) { stop(r.by); } }, MAX_S * 1000); // 위스퍼는 한 번에 30초까지만 듣는다
   } catch (error) {
     release(r);
     if (rec !== r) return; // 이미 취소된 요청이면 새 녹음의 화면을 건드리지 않는다
@@ -109,8 +111,9 @@ async function stop(by) {
   if (tail === r) tail = null;
   release(r);
   if (r.dropped) { busy = false; return; } // 꼬리를 받는 중에 취소됐으면 알아듣지 않는다
-  const audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
+  let audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
   let o = 0; for (const c of r.chunks) { audio.set(c, o); o += c.length; }
+  if (audio.length > 16000 * 30) audio = audio.subarray(0, 16000 * 30); // 혹시 넘쳐도 알아듣는 만큼만 적는다
   if (audio.length < 16000 * 0.3) { busy = false; return; } // 너무 짧음
   busy = true; $("talk").disabled = true; $("load").disabled = true;
   $("status").textContent = "알아듣는 중…";
