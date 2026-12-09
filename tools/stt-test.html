@@ -30,7 +30,7 @@
 <p class="note">주제는 시험용 낱말 찾기로만 고릅니다(실제 주제 고르기는 Codex 몫). 결과 표는 이 페이지를 닫으면 사라집니다. "결과 복사"는 글과 시간만 복사합니다(소리는 담지 않음).</p>
 <button id="copy">결과 복사</button>
 <script type="module">
-import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1"; // 모델 읽기 때 불러서, 못 받으면 실패를 보이고 다시 누를 수 있게 한다
 
 const $ = (id) => document.getElementById(id);
 const TOPICS = [["bond", "인연", /궁합|인연|짝|맞는|맞을/], ["love", "사랑", /연애|사랑|결혼|여자 ?친구|남자 ?친구/],
@@ -46,6 +46,7 @@ $("load").onclick = async () => {
   $("status").textContent = "읽는 중… (처음이면 내려받기 때문에 오래 걸립니다)";
   const t0 = performance.now();
   try {
+    const { pipeline } = await import(LIB);
     const next = await pipeline("automatic-speech-recognition", $("model").value, { device: $("device").value, dtype: "q8" });
     const old = asr;
     asr = next; modelName = name;
@@ -65,9 +66,9 @@ function release(r) {
   r.node?.disconnect(); r.stream?.getTracks().forEach((t) => t.stop());
   if (r.ctx && r.ctx.state !== "closed") r.ctx.close();
 }
-async function start() {
+async function start(by) {
   if (!asr || rec || busy) return;
-  const r = { asr, model: modelName, chunks: [], cancelled: false, ready: false };
+  const r = { by, asr, model: modelName, chunks: [], cancelled: false, ready: false };
   rec = r;
   $("talk").classList.add("on");
   try {
@@ -81,14 +82,15 @@ async function start() {
     r.ready = true;
   } catch (error) {
     release(r);
-    if (rec === r) rec = null;
+    if (rec !== r) return; // 이미 취소된 요청이면 새 녹음의 화면을 건드리지 않는다
+    rec = null;
     $("talk").classList.remove("on");
     $("status").textContent = `마이크를 열지 못했습니다: ${error.message}`;
   }
 }
-async function stop() {
+async function stop(by) {
   const r = rec;
-  if (!r) return;
+  if (!r || r.by !== by) return; // 녹음을 시작한 입력만 끝낼 수 있다
   rec = null;
   $("talk").classList.remove("on");
   r.cancelled = true;
@@ -116,17 +118,17 @@ async function stop() {
   $("rows").prepend(tr);
   $("status").textContent = `읽음: ${modelName}`;
 }
-$("talk").onpointerdown = start; $("talk").onpointerup = stop; $("talk").onpointerleave = stop; $("talk").onpointercancel = stop;
+$("talk").onpointerdown = (e) => start(e.pointerId);
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) $("talk").addEventListener(type, (e) => stop(e.pointerId));
 // 창을 떠나면 keyup이 오지 않을 수 있으니 녹음을 버리고 마이크를 끈다
-function cancel() { bySpace = false; const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
+function cancel() { const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
 addEventListener("blur", cancel);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
 // 스페이스는 말하기 단추나 빈 곳에 초점이 있을 때만 녹음한다(선택 상자·다른 단추는 그대로 쓰게).
-// 스페이스로 시작한 녹음만 스페이스를 떼면 끝낸다.
-let bySpace = false;
+// 스페이스로 시작한 녹음만 스페이스를 떼면 끝낸다(start/stop의 by).
 const spaceOk = () => { const el = document.activeElement; return !el || el === document.body || el === $("talk"); };
-addEventListener("keydown", (e) => { if (e.code !== "Space" || e.repeat || !spaceOk() || $("talk").disabled || rec) return; e.preventDefault(); bySpace = true; start(); });
-addEventListener("keyup", (e) => { if (e.code !== "Space" || !bySpace) return; e.preventDefault(); bySpace = false; stop(); });
+addEventListener("keydown", (e) => { if (e.code !== "Space" || e.repeat || !spaceOk() || $("talk").disabled || rec) return; e.preventDefault(); start("space"); });
+addEventListener("keyup", (e) => { if (e.code !== "Space" || rec?.by !== "space") return; e.preventDefault(); stop("space"); });
 $("copy").onclick = async () => {
   const text = JSON.stringify({ when: new Date().toISOString().slice(0, 10), results }, null, 1);
   try { await navigator.clipboard.writeText(text); $("status").textContent = "복사했습니다"; } catch { prompt("아래를 복사하세요", text); }
