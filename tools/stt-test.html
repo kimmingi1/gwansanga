@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>음성 인식 비교 시험 (위스퍼)</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  button { font-size: 18px; padding: 10px 18px; margin: 4px 4px 4px 0; }
+  #talk.on { background: #c0392b; color: #fff; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 14px; }
+  td, th { border-bottom: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
+  .note { color: #555; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>음성 인식 비교 시험 (위스퍼)</h1>
+<p class="note">음성 인식 엔진을 고르기 위한 시험 페이지입니다(DECISIONS 4). 전시 화면이 아닙니다. 목소리는 이 기기 안에서만 처리하고 저장하거나 밖으로 보내지 않습니다. 처음 한 번은 모델을 허깅페이스에서 내려받습니다(작은 것 약 40MB, 중간 것 약 80MB, 큰 것 약 250MB). 저장소 맨 위 폴더를 정적 서버로 띄우고 <code>http://localhost:&lt;포트&gt;/tools/stt-test.html</code>로 엽니다(마이크는 localhost나 HTTPS에서만 열립니다).</p>
+<p>
+  모델 <select id="model">
+    <option value="onnx-community/whisper-tiny">작은 것 (tiny)</option>
+    <option value="onnx-community/whisper-base" selected>중간 것 (base)</option>
+    <option value="onnx-community/whisper-small">큰 것 (small)</option>
+  </select>
+  계산 <select id="device"><option value="wasm">CPU</option><option value="webgpu">그래픽(WebGPU)</option></select>
+  <button id="load">모델 읽기</button> <span id="status">아직 안 읽음</span>
+</p>
+<p><button id="talk" disabled>누르고 있는 동안 말하기</button> <span class="note">단추를 누른 채로 "제 성격이 궁금해요"처럼 말하고 떼세요. 스페이스 키도 됩니다.</span></p>
+<table><thead><tr><th>#</th><th>알아들은 말</th><th>고른 주제(시험용)</th><th>말한 길이</th><th>알아듣는 데 걸린 시간</th><th>모델</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note">주제는 시험용 낱말 찾기로만 고릅니다(실제 주제 고르기는 Codex 몫). 결과 표는 이 페이지를 닫으면 사라집니다. "결과 복사"는 글과 시간만 복사합니다(소리는 담지 않음).</p>
+<button id="copy">결과 복사</button>
+<script type="module">
+import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+
+const $ = (id) => document.getElementById(id);
+const TOPICS = [["bond", "인연", /궁합|인연|짝|맞는|맞을/], ["love", "사랑", /연애|사랑|결혼|여자 ?친구|남자 ?친구/],
+  ["money", "재물", /돈|재물|부자|일복|취업/], ["character", "성격", /성격|어떤 사람/], ["timing", "시기", /언제|시기|흐름|흘러|운세|젊을|나이|풀릴/]];
+const topicOf = (t) => TOPICS.find(([, , re]) => re.test(t))?.[1] ?? "못 고름";
+let asr = null; let modelName = "";
+const results = [];
+
+$("load").onclick = async () => {
+  $("load").disabled = true; $("talk").disabled = true;
+  modelName = `${$("model").value} (${$("device").value})`;
+  $("status").textContent = "읽는 중… (처음이면 내려받기 때문에 오래 걸립니다)";
+  const t0 = performance.now();
+  try {
+    asr = await pipeline("automatic-speech-recognition", $("model").value, { device: $("device").value, dtype: "q8" });
+    $("status").textContent = `읽음: ${modelName}, ${((performance.now() - t0) / 1000).toFixed(1)}초`;
+    $("talk").disabled = false;
+  } catch (error) {
+    $("status").textContent = `실패: ${error.message}`;
+  } finally { $("load").disabled = false; }
+};
+
+let rec = null;
+async function start() {
+  if (!asr || rec) return;
+  $("talk").classList.add("on");
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const src = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  node.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(node); node.connect(ctx.destination);
+  rec = { stream, ctx, node, chunks };
+}
+async function stop() {
+  if (!rec) return;
+  const { stream, ctx, node, chunks } = rec; rec = null;
+  $("talk").classList.remove("on");
+  node.disconnect(); stream.getTracks().forEach((t) => t.stop()); await ctx.close();
+  const audio = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0; for (const c of chunks) { audio.set(c, o); o += c.length; }
+  if (audio.length < 16000 * 0.3) return; // 너무 짧음
+  $("status").textContent = "알아듣는 중…";
+  const t0 = performance.now();
+  const { text } = await asr(audio, { language: "korean", task: "transcribe" });
+  const row = { n: results.length + 1, text: text.trim(), topic: topicOf(text), spokenS: +(audio.length / 16000).toFixed(1), tookS: +((performance.now() - t0) / 1000).toFixed(2), model: modelName };
+  results.push(row);
+  const tr = document.createElement("tr");
+  for (const v of [row.n, row.text, row.topic, `${row.spokenS}초`, `${row.tookS}초`, row.model]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+  $("rows").prepend(tr);
+  $("status").textContent = `읽음: ${modelName}`;
+}
+$("talk").onpointerdown = start; $("talk").onpointerup = stop; $("talk").onpointerleave = stop;
+addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !$("talk").disabled) { e.preventDefault(); start(); } });
+addEventListener("keyup", (e) => { if (e.code === "Space") { e.preventDefault(); stop(); } });
+$("copy").onclick = async () => {
+  const text = JSON.stringify({ when: new Date().toISOString().slice(0, 10), results }, null, 1);
+  try { await navigator.clipboard.writeText(text); $("status").textContent = "복사했습니다"; } catch { prompt("아래를 복사하세요", text); }
+};
+</script>
+</body>
+</html>
