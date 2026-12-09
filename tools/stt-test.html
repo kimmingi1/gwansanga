@@ -42,12 +42,13 @@ const results = [];
 $("load").onclick = async () => {
   if (busy || rec) return;
   $("load").disabled = true; $("talk").disabled = true;
-  const name = `${$("model").value} (${$("device").value})`; // 다 읽은 뒤에 asr와 함께 바꾼다
+  const model = $("model").value; const device = $("device").value; // 누른 순간의 값으로 고정한다
+  const name = `${model} (${device})`; // 다 읽은 뒤에 asr와 함께 바꾼다
   $("status").textContent = "읽는 중… (처음이면 내려받기 때문에 오래 걸립니다)";
   const t0 = performance.now();
   try {
     const { pipeline } = await import(LIB);
-    const next = await pipeline("automatic-speech-recognition", $("model").value, { device: $("device").value, dtype: "q8" });
+    const next = await pipeline("automatic-speech-recognition", model, { device, dtype: "q8" });
     const old = asr;
     asr = next; modelName = name;
     if (old && old !== next) await old.dispose?.(); // 앞 모델의 메모리와 그래픽 자원을 놓는다
