@@ -68,10 +68,12 @@ $("load").onclick = async () => {
 
 // 녹음 한 번의 상태. 권한을 기다리는 동안 손을 떼면 cancelled로 표시하고, 늦게 온 마이크는 바로 끈다.
 let rec = null;
+let tail = null; // 손을 뗀 뒤 말끝을 받는 중인 녹음. 이때도 창을 떠나면 버린다
 let busy = false; // 알아듣는 중에는 다음 녹음과 모델 읽기를 막아 시간 비교가 섞이지 않게 한다
 function release(r) {
+  // 여러 번 불려도 된다(늦게 온 마이크도 이 길로 끈다). 오디오는 한 번만 닫는다.
   r.node?.disconnect(); r.stream?.getTracks().forEach((t) => t.stop());
-  if (r.ctx && r.ctx.state !== "closed") r.ctx.close();
+  if (r.ctx && !r.ctxClosed) { r.ctxClosed = true; r.ctx.close(); }
 }
 async function start(by) {
   if (!asr || rec || busy) return;
@@ -102,9 +104,11 @@ async function stop(by) {
   $("talk").classList.remove("on");
   r.cancelled = true;
   if (!r.ready) { release(r); return; } // 권한을 기다리는 중이었으면 녹음 없이 끝낸다
-  busy = true; // 꼬리를 받는 동안에도 다음 녹음을 막는다
+  busy = true; tail = r; // 꼬리를 받는 동안에도 다음 녹음을 막는다
   await new Promise((done) => setTimeout(done, 200)); // 말끝이 잘리지 않게 마지막 블록까지 받은 뒤 끈다
+  if (tail === r) tail = null;
   release(r);
+  if (r.dropped) { busy = false; return; } // 꼬리를 받는 중에 취소됐으면 알아듣지 않는다
   const audio = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
   let o = 0; for (const c of r.chunks) { audio.set(c, o); o += c.length; }
   if (audio.length < 16000 * 0.3) { busy = false; return; } // 너무 짧음
@@ -130,7 +134,9 @@ async function stop(by) {
 $("talk").onpointerdown = (e) => start(e.pointerId);
 for (const type of ["pointerup", "pointerleave", "pointercancel"]) $("talk").addEventListener(type, (e) => stop(e.pointerId));
 // 창을 떠나면 keyup이 오지 않을 수 있으니 녹음을 버리고 마이크를 끈다
-function cancel() { const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
+function cancel() {
+  if (tail) { tail.dropped = true; release(tail); tail = null; $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
+  const r = rec; if (!r) return; rec = null; r.cancelled = true; release(r); $("talk").classList.remove("on"); $("status").textContent = "창을 떠나서 녹음을 취소했습니다"; }
 addEventListener("blur", cancel);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
 // 스페이스는 말하기 단추나 빈 곳에 초점이 있을 때만 녹음한다(선택 상자·다른 단추는 그대로 쓰게).
