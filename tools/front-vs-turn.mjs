@@ -148,6 +148,11 @@ function checkNumbers(report) {
     if (!isObj(flips.dirs) || !Object.values(flips.dirs).every(Array.isArray)) throw new Error("summary.flips.dirs가 부위별 목록이 아님");
   }
   if (report.runs != null && (!Array.isArray(report.runs) || !report.runs.every(isObj))) throw new Error("runs가 촬영 목록이 아님");
+  // 촬영마다 첫 문장(글자)과 근거 부위(글자 목록)가 있어야 일치율을 낸다: 빠지면 undefined끼리 같다고 셈해 일치율이 부풀므로(#36 리뷰)
+  (report.runs ?? []).forEach((r, i) => {
+    if (typeof r.headline !== "string") throw new Error(`runs[${i}].headline이 글자가 아님`);
+    if (!Array.isArray(r.evidence) || !r.evidence.every((e) => typeof e === "string")) throw new Error(`runs[${i}].evidence가 글자 목록이 아님`);
+  });
   (report.tries ?? []).forEach((t, i) => check(t, TRY_NUMBERS, `tries[${i}]`));
 }
 

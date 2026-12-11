@@ -502,6 +502,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 짝 상대가 있어야 드러나는 모양도 파일마다 검사한다
   const zs = readRows(["zsnull", "flipbad", "runsbad"], (f) => JSON.stringify({ study: "T", who: "A", summary: f === "zsnull" ? { spread: { zs: { eye: null } } } : f === "flipbad" ? { flips: { measured: ["eye"], dirs: { eye: null } } } : {}, runs: f === "runsbad" ? [null] : [] }));
   assert.deepEqual(zs.unreadable.map((u) => u.file), ["zsnull", "flipbad", "runsbad"]);
+  // 촬영마다 첫 문장과 근거 부위가 빠진 파일은 뺀다
+  const rh = readRows(["nohead", "noev", "okrun"], (f) => JSON.stringify({ study: "T", who: "A", summary: {}, runs: [f === "nohead" ? { evidence: [] } : f === "noev" ? { headline: "a" } : { headline: "a", evidence: ["eye"] }] }));
+  assert.deepEqual([rh.rows.map((r) => r.file), rh.unreadable.map((u) => u.file)], [["okrun"], ["nohead", "noev"]]);
   // 시도 집계의 바탕 값이 빠진 파일은 뺀다
   const miss = readRows(["nototal", "full"], (f) => JSON.stringify({ study: "T", who: "A", attempts: f === "nototal" ? { tried: 1, done: 1, failed: 0, stopped: 0, reasons: {} } : attemptSummary([{ outcome: "done", seconds: 5 }]), summary: {} }));
   assert.deepEqual([miss.rows.map((r) => r.file), miss.unreadable.map((u) => u.file)], [["full"], ["nototal"]]);
