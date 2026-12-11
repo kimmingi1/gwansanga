@@ -113,7 +113,8 @@ export function compare(rows) {
   const excluded = logged.filter((p) => !shotPairs.includes(p)).map((p) => ({ study: p.study, who: p.who, turn: side(p.turn), front: side(p.front) }));
   // 시작한 촬영(끝남, 실패, 재생 뒤 멈춤)이 두 방식 모두 있고 재생 뒤 멈춤 기록이 있는 참가자: 찍다가 포기도 분모에 넣은 완료율용(#36 리뷰)
   const begun = (r) => r.done + r.failed + (r.stoppedAfterStart ?? 0);
-  const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && begun(p.turn) > 0 && begun(p.front) > 0);
+  // 재생 여부를 모르는 멈춤(stoppedUnknown)이 한쪽이라도 있으면 뺀다: 그 멈춤이 재생 뒤였다면 완료율이 부풀므로
+  const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && p.turn.stoppedUnknown === 0 && p.front.stoppedUnknown === 0 && begun(p.turn) > 0 && begun(p.front) > 0);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
   // 두 방식 모두 기록이 있고 실제로 찍은(끝남이나 실패, shotPairs) 참가자. 끝난 촬영이 없는 쪽은 0건으로 든다(#36 리뷰)
