@@ -175,6 +175,13 @@ function checkNumbers(report) {
     if (!isObj(flips.dirs) || !Object.values(flips.dirs).every((d) => Array.isArray(d) && d.every((x) => DIRS.includes(x)))) throw new Error("summary.flips.dirs가 부위별 판정(high, low, middle) 목록이 아님");
   }
   if (report.runs != null && (!Array.isArray(report.runs) || !report.runs.every(isObj))) throw new Error("runs가 촬영 목록이 아님");
+  // 촬영 목록이 있으면 건수의 기준이다: 요약의 runs와 끝난 촬영 수(attempts.done)가 목록 길이와 같아야 한다.
+  // 시험 페이지는 끝난 시도마다 runs에 하나씩 넣고, 풀이 오류는 read-error로 고쳐 적어 runs에 넣지 않는다(#36 리뷰)
+  if (Array.isArray(report.runs)) {
+    const n = report.runs.length;
+    if (report.summary?.runs != null && report.summary.runs !== n) throw new Error(`summary.runs(${report.summary.runs})가 runs 목록 길이(${n})와 다름`);
+    if (report.attempts?.done != null && report.attempts.done !== n) throw new Error(`attempts.done(${report.attempts.done})이 runs 목록 길이(${n})와 다름`);
+  }
   // 촬영마다 첫 문장(글자)과 근거 부위(글자 목록)가 있어야 일치율을 낸다: 빠지면 undefined끼리 같다고 셈해 일치율이 부풀므로(#36 리뷰)
   (report.runs ?? []).forEach((r, i) => {
     if (typeof r.headline !== "string") throw new Error(`runs[${i}].headline이 글자가 아님`);
