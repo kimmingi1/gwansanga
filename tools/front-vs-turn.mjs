@@ -4,7 +4,7 @@
 // 같은 참가자가 두 방식을 모두 찍은 것만 짝지어 견준다: 참가자 구성이 다르면 그 차이가 방식의 효과처럼 보이므로.
 // 짝이 없거나(한 방식만 있음) 같은 참가자·방식이 두 번 들어온 파일은 견주지 않고 따로 알린다.
 // 견주는 것: 다시 찍었을 때 첫 문장과 근거가 같은 몫(%), 부위 값(z)의 흔들림(단계 단위, 작을수록 좋다),
-// 같은 부위가 high와 low로 갈린 것(틀리게 말함), 실패와 다시 찍기, 끝난 촬영의 시간과 실패까지 포함한 시간(초).
+// 같은 부위가 high와 low로 갈린 것(판정 반전: 다시 찍을 때 판정이 뒤집힘. 어느 쪽이 맞는지는 모른다), 실패와 다시 찍기, 끝난 촬영의 시간과 실패까지 포함한 시간(초).
 // 흔들림과 시간은 참가자마다 두 방식 모두에 있는 값(공통 부위, 양쪽 시도 기록)만으로 견준다.
 // 사진이나 영상은 받지 않는다.
 
@@ -38,7 +38,9 @@ export function rowOf(report, file = "") {
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
     secondsDone: s.meanSeconds ?? null, // 끝난 촬영만의 평균
-    secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당
+    secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null)
+    totalSeconds: a?.totalSeconds ?? null, // 실패까지 포함한 전체 시도 시간
+    done: a?.done ?? null,
   };
 }
 
@@ -100,7 +102,7 @@ export function compare(rows) {
     return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p, "turn"))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p, "front"))), n) : null };
   };
   const field = (key) => (p, mode) => p[mode][key];
-  // 틀리게 말한 부위(같은 부위가 high와 low로 갈림): 참가자마다 두 방식 모두에서 두 번 넘게 판정한 공통 부위만 센다.
+  // 판정 반전(같은 부위가 high와 low로 갈림. 정답과 견준 것이 아니라 다시 찍을 때 뒤집혔는지만 본다): 참가자마다 두 방식 모두에서 두 번 넘게 판정한 공통 부위만 센다.
   // 근거로 나온 부위만 보면 한 방식에서만 근거로 나온 부위의 반전이 그 방식에만 잡히므로. 판정 기록(flips.dirs)이 없는 옛 결과는 뺀다.
   // 판정을 많이 한 쪽이 반전을 볼 기회가 더 많으므로, 부위마다 두 방식의 판정 횟수 중 적은 쪽(앞에서부터)으로 맞춘다
   const repeated = pairs.filter((p) => p.turn.flips?.dirs && p.front.flips?.dirs);
@@ -128,6 +130,13 @@ export function compare(rows) {
     secondsDone: metric(field("secondsDone"), 1),
     // 실패까지 포함한 시간은 두 방식 모두 시도 기록이 있는 참가자만
     secondsWithFailures: metric(field("secondsWithFailures"), 1),
+    // 위 값은 끝난 촬영이 0건인 참가자를 뺀다. 그 시간이 묻히지 않게 두 방식 모두 시도 기록이 있는 참가자의
+    // 전체 시도 시간과 끝난 수를 더하고, 끝난 것이 0건인 참가자를 따로 적는다
+    attemptTime: {
+      pairs: logged.length,
+      turn: { totalSeconds: round(logged.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: logged.reduce((a, p) => a + p.turn.done, 0), zeroDone: logged.filter((p) => p.turn.done === 0).map((p) => p.who) },
+      front: { totalSeconds: round(logged.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: logged.reduce((a, p) => a + p.front.done, 0), zeroDone: logged.filter((p) => p.front.done === 0).map((p) => p.who) },
+    },
     opposite,
   };
   // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)

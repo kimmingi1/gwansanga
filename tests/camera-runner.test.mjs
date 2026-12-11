@@ -350,6 +350,7 @@ test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값�
   assert.deepEqual(modes.front.reasons, { dark: 2 });
   assert.deepEqual([modes.front.withAttempts, modes.front.tried, modes.turn.tried, modes.turn.failed], [1, 2, 5, 0], "두 방식 모두 시도 기록이 있는 참가자(B)만 센다");
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "B의 정면만은 끝난 촬영이 없어 실패 포함 시간이 없다");
+  assert.deepEqual(metrics.attemptTime, { pairs: 1, turn: { totalSeconds: 50, done: 5, zeroDone: [] }, front: { totalSeconds: failedOnly.totalSeconds, done: 0, zeroDone: ["B"] } }, "끝난 것이 0건이어도 쓴 시간은 드러난다");
 });
 
 test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 잰 공통 부위만 세고, 오류로 끝난 시도도 실패로 센다", () => {

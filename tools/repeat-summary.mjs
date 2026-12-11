@@ -76,7 +76,7 @@ export function flipsOf(runs) {
  * 여러 번 찍은 것의 요약.
  *  headline / evidence   가장 흔한 것과 그 횟수, 두 번씩 짝지었을 때 같은 몫(%)
  *  parts                 한 번이라도 근거로 나온 부위마다: 근거로 나온 횟수(named), 매번의 판정(high, low,
- *                        middle; 근거로 안 나온 때도)과 z. opposite: 같은 부위가 high와 low로 갈렸는가(틀리게 말함)
+ *                        middle; 근거로 안 나온 때도)과 z. opposite: 같은 부위가 high와 low로 갈렸는가(판정 반전. 어느 쪽이 맞는지는 모른다)
  */
 export function summarize(runs) {
   const headlines = runs.map((r) => r.headline);
