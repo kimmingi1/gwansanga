@@ -36,7 +36,7 @@
     <li>5번 찍는다. 카메라 화면 위 <b>초록 글씨</b>대로 정면을 보고, 고개를 화면 왼쪽, 오른쪽으로 살짝(15도쯤) 돌린다. 검은 글씨는 고칠 것(더 가까이 등)이다. 촬영 사이 3초는 정면으로.</li>
     <li>끝나면 "결과 복사"를 눌러 받은 사람에게 붙여 보낸다.</li>
   </ol>
-  카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. "결과 복사"에 들어가는 것: 날짜, 참가자 기호와 촬영 방식, 연속 촬영을 시작한 시각, 시도마다(차례대로) 끝남·실패·멈춤과 실패 이유, 걸린 시간(tries)과 그 집계(attempts), 촬영마다의 첫 풀이 문장과 근거 부위, 촬영 품질 점수, 부위별 판정(높음·낮음)과 측정값을 기준값에 견준 수치(얼굴 사진이나 좌표는 아님), 고개 각도 구역(정면·왼쪽·오른쪽)마다 얼굴 비율의 평균(고개 보정 전후). 이름은 들어가지 않는다.
+  <b>기록은 동의한 팀원이나 리허설 참가자에게서만 받는다</b>(DECISIONS 7). 관람객에게 부탁하지 않는다. 카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. "결과 복사"에 들어가는 것(복사 단추 옆 칸에 동의해야 복사된다): 날짜, 참가자 기호와 촬영 방식, 연속 촬영을 시작한 시각, 시도마다(차례대로) 끝남·실패·멈춤과 실패 이유, 걸린 시간과 실패 뒤 다시 찍기까지 기다린 시간(tries)과 그 집계(attempts), 촬영마다의 첫 풀이 문장과 근거 부위, 촬영 품질 점수, 부위별 판정(높음·낮음)과 측정값을 기준값에 견준 수치(얼굴 사진이나 좌표는 아님), 고개 각도 구역(정면·왼쪽·오른쪽)마다 얼굴 비율의 평균(고개 보정 전후). 이름은 들어가지 않는다.
 </div>
 <p style="color:#666;font-size:13px">개발용: 저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 페이지를 열면 모델만 읽고, 카메라는 버튼을 눌러야 켠다.</p>
 <p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
@@ -44,7 +44,7 @@
   <label>촬영 방식 <select id="mode"><option value="turn">고개 돌리기(지금 방식)</option><option value="front">정면만(이슈 #35 시험)</option></select></label></p>
 <p><b>연속 촬영</b>(같은 사람이 여러 번 연달아 찍어 풀이가 얼마나 같게 나오는지 본다, KNOWN_ISSUES 1):
   <input id="times" type="number" min="2" max="20" value="5" style="width:4em">번
-  <button id="repeat">연속 촬영 시작</button> <button id="copy" disabled>결과 복사</button>
+  <button id="repeat">연속 촬영 시작</button> <button id="copy" disabled>결과 복사</button> <label><input type="checkbox" id="consent"> 위 안내의 "결과 복사에 들어가는 것"을 확인했고, 보내는 데 동의합니다</label>
   <span id="between"></span></p>
 <div class="row">
   <div class="stage">
@@ -205,11 +205,15 @@ $("repeat").onclick = async () => {
   try {
     let retry = null; // 앞 촬영이 failed였으면 그 이유(첫 촬영이어도 안내하고 기다린다)
     for (let i = 0; i < times && repeating; i += 1) {
+      const waitFrom = performance.now();
       for (let s = i || retry ? PAUSE_S : 0; s > 0 && repeating; s -= 1) {
         $("between").textContent = retry ? `${i + 1}번째를 다시 찍습니다(${retry}). ${s}초 뒤 시작` : `다음 촬영까지 ${s}초. 정면을 보세요`;
         cue(retry ? `다시 찍어요: ${retry}` : `${i + 1}번째 촬영까지 ${s}초`, false);
         await new Promise((r) => setTimeout(r, 1000));
       }
+      // 실패 뒤 다시 찍기까지 기다린 시간은 그 실패한 시도에 붙인다(retryWait): 실패가 잦은 방식의 대기 비용(#36 리뷰).
+      // 끝난 촬영 사이의 쉼은 방식과 상관없으므로 세지 않는다
+      if (retry && attempts.length) attempts[attempts.length - 1].retryWait = Math.round((performance.now() - waitFrom) / 100) / 10;
       retry = null;
       if (!repeating) break; // 기다리는 중에 멈춤을 눌렀다
       $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
@@ -271,6 +275,8 @@ $("repeat").onclick = async () => {
   }
 };
 $("copy").onclick = async () => {
+  // 측정 수치는 동의한 팀원이나 리허설 참가자에게서만 받는다(DECISIONS 7). 확인하고 동의해야 복사한다
+  if (!$("consent").checked) { $("between").textContent = "결과 복사 전에: 안내의 복사 항목을 확인하고 동의 칸에 표시해 주세요"; return; }
   const text = JSON.stringify(report, null, 2);
   try { await navigator.clipboard.writeText(text); $("between").textContent = "복사했습니다. 받는 사람에게 붙여 보내세요"; } catch {
     // 휴대폰 브라우저에서 자동 복사가 막히면 전체를 보여 주고 손으로 복사하게 한다

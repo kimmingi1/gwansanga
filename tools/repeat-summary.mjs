@@ -110,11 +110,13 @@ export function attemptSummary(list) {
   // 멈춤(stopped)은 언제 눌렀느냐에 달려 촬영 방식의 속도가 아니므로 시간에서 빼고 따로 센다(#36 리뷰)
   const stopped = list.filter((a) => a.outcome === "stopped");
   const sum = (xs) => xs.reduce((a, x) => a + x.seconds, 0);
-  const total = sum(done) + sum(failed);
+  // 실패 뒤 다시 찍기까지 기다린 시간(retryWait)은 실패의 비용이므로 실제 소요 시간에 더하고 따로도 낸다
+  const retryWait = list.reduce((a, x) => a + (x.retryWait ?? 0), 0);
+  const total = sum(done) + sum(failed) + retryWait;
   const reasons = {};
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
   const r1 = (x) => Math.round(x * 10) / 10;
-  return { tried: list.length, done: done.length, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  return { tried: list.length, done: done.length, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */

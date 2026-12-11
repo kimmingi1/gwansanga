@@ -304,7 +304,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   const front = summarize([run(1, 6), run(1.5, 6), run(2, 6)]);
   // 정면만은 한 번 실패하고 다시 찍었다: 실패까지 포함하면 끝난 촬영 한 번당 시간이 늘어난다
   const frontTries = attemptSummary([{ outcome: "done", seconds: 6 }, { outcome: "failed", reason: "none", seconds: 20 }, { outcome: "done", seconds: 6 }, { outcome: "done", seconds: 6 }]);
-  assert.deepEqual(frontTries, { tried: 4, done: 3, failed: 1, reasons: { none: 1 }, stopped: 0, stoppedSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
+  assert.deepEqual(frontTries, { tried: 4, done: 3, failed: 1, reasons: { none: 1 }, stopped: 0, stoppedSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
   const rows = [
     rowOf({ who: "A", summary: turn }, "a-turn"), rowOf({ who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
     rowOf({ who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
@@ -373,7 +373,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const c = compare([rowOf({ who: "C", summary: cTurn }), rowOf({ who: "C", mode: "front", summary: cFront })]).metrics.opposite;
   assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
-  assert.deepEqual(tries, { tried: 3, done: 1, failed: 1, reasons: { "error:TypeError": 1 }, stopped: 1, stoppedSeconds: 1, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
+  assert.deepEqual(tries, { tried: 3, done: 1, failed: 1, reasons: { "error:TypeError": 1 }, stopped: 1, stoppedSeconds: 1, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
+  const waited = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 4, retryWait: 3 }, { outcome: "done", seconds: 8 }]);
+  assert.deepEqual([waited.retryWaitSeconds, waited.totalSeconds, waited.secondsPerDone], [3, 15, 15], "실패 뒤 기다린 시간도 소요 시간에 든다");
 });
 
 test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 방식을 시작 시각으로 센다", () => {
