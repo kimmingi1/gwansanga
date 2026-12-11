@@ -9,7 +9,7 @@ import { runCamera, STRICT, FRONT_ONLY, videoFrames } from "../src/engine/camera
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
-import { runOf, summarize } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary } from "../tools/repeat-summary.mjs";
 import { rowOf, compare } from "../tools/front-vs-turn.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
@@ -298,10 +298,26 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.equal(turn.spread.mean, 0.5);
   assert.equal(turn.meanSeconds, 12);
   const front = summarize([run(1, 6), run(1.5, 6), run(2, 6)]);
-  const { modes, parts } = compare([rowOf({ summary: turn }, "a"), rowOf({ mode: "front", summary: front }, "b")]);
+  // 정면만은 한 번 실패하고 다시 찍었다: 실패까지 포함하면 끝난 촬영 한 번당 시간이 늘어난다
+  const frontTries = attemptSummary([{ outcome: "done", seconds: 6 }, { outcome: "failed", reason: "none", seconds: 20 }, { outcome: "done", seconds: 6 }, { outcome: "done", seconds: 6 }]);
+  assert.deepEqual(frontTries, { tried: 4, done: 3, failed: 1, reasons: { none: 1 }, totalSeconds: 38, secondsPerDone: 12.7 });
+  const rows = [
+    rowOf({ who: "A", summary: turn }, "a-turn"), rowOf({ who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
+    rowOf({ who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
+    rowOf({ who: "C", summary: turn }, "c1"), rowOf({ who: "C", summary: turn }, "c2"), rowOf({ who: "C", mode: "front", summary: front }, "c3"), // 같은 방식이 두 번
+    rowOf({ summary: turn }, "nobody"),
+  ];
+  const { modes, parts, perPerson, unpaired, duplicate, noWho } = compare(rows);
+  assert.equal(modes.turn.people, 1);
   assert.equal(modes.turn.spread, 0.5);
   assert.equal(modes.front.spread, 0.25);
-  assert.equal(modes.front.seconds, 6);
+  assert.equal(modes.front.failed, 1);
+  assert.equal(modes.front.seconds, 12.7, "실패와 다시 찍기까지 넣은 시간");
+  assert.equal(modes.turn.seconds, 12);
+  assert.deepEqual(perPerson, [{ who: "A", spreadDiff: -0.25, secondsDiff: 0.7 }]);
+  assert.deepEqual(unpaired, [{ who: "B", has: "front" }]);
+  assert.deepEqual(duplicate, [{ who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
+  assert.deepEqual(noWho, ["nobody"]);
   assert.deepEqual(parts.find((p) => p.id === "eyeSize"), { id: "eyeSize", turn: 1, front: 0.5, diff: -0.5 });
 });
 

@@ -1,8 +1,11 @@
 // 정면 고정 대 고개 돌리기(이슈 #35): 카메라 시험 페이지 "연속 촬영"의 "결과 복사"를 방식별로 견준다.
 //   node tools/front-vs-turn.mjs <결과.json> [<결과.json> ...]
-// 파일마다 한 사람의 한 방식(mode: "turn" | "front")이다. 같은 사람을 두 방식으로 찍은 파일을 함께 넣는다.
+// 파일마다 한 참가자(who: 이름 대신 기호)의 한 방식(mode: "turn" | "front")이다.
+// 같은 참가자가 두 방식을 모두 찍은 것만 짝지어 견준다: 참가자 구성이 다르면 그 차이가 방식의 효과처럼 보이므로.
+// 짝이 없거나(한 방식만 있음) 같은 참가자·방식이 두 번 들어온 파일은 견주지 않고 따로 알린다.
 // 견주는 것: 다시 찍었을 때 첫 문장과 근거가 같은 몫(%), 부위 값(z)의 흔들림(단계 단위, 작을수록 좋다),
-// 같은 부위가 high와 low로 갈린 것(틀리게 말함), 평균 촬영 시간(초). 사진이나 영상은 받지 않는다.
+// 같은 부위가 high와 low로 갈린 것(틀리게 말함), 실패와 다시 찍기, 실패까지 포함해 끝난 촬영 한 번당 걸린 시간(초).
+// 사진이나 영상은 받지 않는다.
 
 import { readFileSync } from "node:fs";
 
@@ -12,8 +15,10 @@ const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : Na
 /** 결과 복사 하나 → 견줄 숫자. mode가 없으면(이슈 #35 전의 기록) 고개 돌리기로 본다. */
 export function rowOf(report, file = "") {
   const s = report.summary ?? {};
+  const a = report.attempts ?? null;
   return {
     file,
+    who: report.who ?? null,
     mode: report.mode ?? "turn",
     runs: s.runs ?? 0,
     headlineSame: s.headline?.sameRate ?? null,
@@ -21,30 +26,58 @@ export function rowOf(report, file = "") {
     spread: s.spread?.mean ?? null,
     spreadByPart: s.spread?.byPart ?? {},
     opposite: s.opposite ?? [],
-    seconds: s.meanSeconds ?? null,
+    tried: a?.tried ?? null,
+    failed: a?.failed ?? null,
+    reasons: a?.reasons ?? {},
+    // 실패까지 포함한 시간. 시도 기록이 없는 옛 결과는 끝난 촬영의 평균 시간밖에 없다
+    seconds: a?.secondsPerDone ?? s.meanSeconds ?? null,
   };
 }
 
-/** 방식마다 모아 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
+/** 참가자·방식으로 짝짓는다: 두 방식이 하나씩 있는 참가자만 pairs, 나머지는 unpaired와 duplicate로. */
+export function pairUp(rows) {
+  const byWho = new Map();
+  const noWho = [];
+  for (const r of rows) {
+    if (!r.who) { noWho.push(r.file); continue; }
+    if (!byWho.has(r.who)) byWho.set(r.who, { turn: [], front: [] });
+    byWho.get(r.who)[r.mode]?.push(r);
+  }
+  const pairs = [];
+  const unpaired = [];
+  const duplicate = [];
+  for (const [who, { turn, front }] of byWho) {
+    if (turn.length > 1 || front.length > 1) { duplicate.push({ who, turn: turn.map((r) => r.file), front: front.map((r) => r.file) }); continue; }
+    if (turn.length === 1 && front.length === 1) pairs.push({ who, turn: turn[0], front: front[0] });
+    else unpaired.push({ who, has: turn.length ? "turn" : "front" });
+  }
+  return { pairs, unpaired, duplicate, noWho };
+}
+
+/** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
+  const { pairs, unpaired, duplicate, noWho } = pairUp(rows);
   const modes = {};
   for (const mode of ["turn", "front"]) {
-    const mine = rows.filter((r) => r.mode === mode);
+    const mine = pairs.map((p) => p[mode]);
     if (!mine.length) continue;
-    const avg = (pick) => round(mean(mine.map(pick).filter(Number.isFinite)), 1);
+    const avg = (pick, n = 1) => round(mean(mine.map(pick).filter(Number.isFinite)), n);
     modes[mode] = {
-      files: mine.length,
+      people: mine.length,
       runs: mine.reduce((a, r) => a + r.runs, 0),
       headlineSame: avg((r) => r.headlineSame),
       evidenceSame: avg((r) => r.evidenceSame),
-      spread: round(mean(mine.map((r) => r.spread).filter(Number.isFinite))),
+      spread: avg((r) => r.spread, 2),
       opposite: mine.flatMap((r) => r.opposite),
+      tried: mine.reduce((a, r) => a + (r.tried ?? r.runs), 0),
+      failed: mine.reduce((a, r) => a + (r.failed ?? 0), 0),
+      reasons: mine.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
       seconds: avg((r) => r.seconds),
     };
   }
   const partsOf = (mode) => {
     const out = {};
-    for (const r of rows.filter((x) => x.mode === mode)) for (const [id, v] of Object.entries(r.spreadByPart)) (out[id] ??= []).push(v);
+    for (const p of pairs) for (const [id, v] of Object.entries(p[mode].spreadByPart)) (out[id] ??= []).push(v);
     return Object.fromEntries(Object.entries(out).map(([id, vs]) => [id, round(mean(vs))]));
   };
   const turn = partsOf("turn");
@@ -52,7 +85,9 @@ export function compare(rows) {
   const parts = Object.keys(turn).filter((id) => id in front).sort()
     .map((id) => ({ id, turn: turn[id], front: front[id], diff: round(front[id] - turn[id]) }))
     .sort((a, b) => b.diff - a.diff);
-  return { modes, parts };
+  // 참가자마다 정면만이 더 흔들렸나(+) 덜 흔들렸나(-)
+  const perPerson = pairs.map((p) => ({ who: p.who, spreadDiff: round(p.front.spread - p.turn.spread), secondsDiff: round(p.front.seconds - p.turn.seconds, 1) }));
+  return { modes, perPerson, parts, unpaired, duplicate, noWho };
 }
 
 if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {
