@@ -311,8 +311,10 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.equal(modes.turn.people, 1);
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.5, front: 0.25 });
   assert.equal(modes.front.failed, 1);
-  assert.deepEqual(metrics.seconds, { pairs: 1, turn: 12, front: 12.7 }, "실패와 다시 찍기까지 넣은 시간");
-  assert.deepEqual(perPerson, [{ who: "A", spreadDiff: -0.25, secondsDiff: 0.7 }]);
+  assert.deepEqual(metrics.secondsDone, { pairs: 1, turn: 12, front: 6 });
+  assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "실패 포함 시간은 두 방식 모두 시도 기록이 있어야 견준다");
+  assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 1]);
+  assert.deepEqual(perPerson, [{ who: "A", commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
   assert.deepEqual(unpaired, [{ who: "B", has: "front" }]);
   assert.deepEqual(duplicate, [{ who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
   assert.deepEqual(noWho, ["nobody"]);
@@ -326,11 +328,12 @@ test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 �
     row("B", "turn", { eyeSize: 0.9 }, 0.9, null), row("B", "front", { noseWidth: 0.3 }, null, 7),
   ]);
   assert.deepEqual(parts, [{ id: "noseWidth", people: 1, turn: 0.4, front: 0.2, diff: -0.2 }], "A의 정면 눈과 B의 돌리기 눈은 견주지 않는다");
-  assert.deepEqual(perPerson, [{ who: "A", spreadDiff: -0.25, secondsDiff: -2 }, { who: "B", spreadDiff: null, secondsDiff: null }]);
+  assert.deepEqual(perPerson, [{ who: "A", commonParts: 1, spreadDiff: -0.2, secondsDiff: null }, { who: "B", commonParts: 0, spreadDiff: null, secondsDiff: null }],
+    "흔들림은 공통 부위(A는 코)만으로, 공통 부위가 없으면(B) null");
 });
 
 test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값이 있는 참가자만 쓰고, 끝난 촬영이 없는 실패 기록도 센다", () => {
-  const row = (who, mode, spread, extra = {}) => rowOf({ who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: {} } } }, `${who}-${mode}`);
+  const row = (who, mode, spread, extra = {}) => rowOf({ who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: spread === null ? {} : { noseWidth: spread } } } }, `${who}-${mode}`);
   const failedOnly = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 30 }, { outcome: "failed", reason: "dark", seconds: 30 }]);
   const { modes, metrics } = compare([
     row("A", "turn", 0.4), row("A", "front", 0.2),
@@ -339,7 +342,7 @@ test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값�
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.4, front: 0.2 }, "B의 돌리기 값만 평균에 들어가지 않는다");
   assert.equal(modes.front.failed, 2, "끝난 촬영이 없어도 실패는 센다");
   assert.deepEqual(modes.front.reasons, { dark: 2 });
-  assert.equal(modes.front.tried, 2 + 5);
+  assert.deepEqual([modes.front.withAttempts, modes.front.tried], [1, 2], "시도 기록이 있는 결과만 센다");
   assert.deepEqual(summarize([]).spread, { mean: null, byPart: {} }, "빈 요약도 만들 수 있다(실패만 있는 복사 결과)");
 });
 

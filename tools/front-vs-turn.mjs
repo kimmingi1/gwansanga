@@ -4,7 +4,8 @@
 // 같은 참가자가 두 방식을 모두 찍은 것만 짝지어 견준다: 참가자 구성이 다르면 그 차이가 방식의 효과처럼 보이므로.
 // 짝이 없거나(한 방식만 있음) 같은 참가자·방식이 두 번 들어온 파일은 견주지 않고 따로 알린다.
 // 견주는 것: 다시 찍었을 때 첫 문장과 근거가 같은 몫(%), 부위 값(z)의 흔들림(단계 단위, 작을수록 좋다),
-// 같은 부위가 high와 low로 갈린 것(틀리게 말함), 실패와 다시 찍기, 실패까지 포함해 끝난 촬영 한 번당 걸린 시간(초).
+// 같은 부위가 high와 low로 갈린 것(틀리게 말함), 실패와 다시 찍기, 끝난 촬영의 시간과 실패까지 포함한 시간(초).
+// 흔들림과 시간은 참가자마다 두 방식 모두에 있는 값(공통 부위, 양쪽 시도 기록)만으로 견준다.
 // 사진이나 영상은 받지 않는다.
 
 import { readFileSync } from "node:fs";
@@ -25,14 +26,15 @@ export function rowOf(report, file = "") {
     runs: s.runs ?? 0,
     headlineSame: s.headline?.sameRate ?? null,
     evidenceSame: s.evidence?.sameRate ?? null,
-    spread: s.spread?.mean ?? null,
     spreadByPart: s.spread?.byPart ?? {},
     opposite: s.opposite ?? [],
+    // 시도 기록(실패와 다시 찍기)은 연속 촬영 결과에만 있다. 단일 촬영과 옛 결과는 null이고, 실패를 0으로 세지 않는다
+    attempts: Boolean(a),
     tried: a?.tried ?? null,
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
-    // 실패까지 포함한 시간. 시도 기록이 없는 옛 결과는 끝난 촬영의 평균 시간밖에 없다
-    seconds: a?.secondsPerDone ?? s.meanSeconds ?? null,
+    secondsDone: s.meanSeconds ?? null, // 끝난 촬영만의 평균
+    secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당
   };
 }
 
@@ -59,30 +61,43 @@ export function pairUp(rows) {
 /** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
   const { pairs, unpaired, duplicate, noWho } = pairUp(rows);
-  // 세는 것(사람, 촬영, 시도, 실패)은 짝지은 참가자 모두에서 더한다
+  // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서, 시도와 실패는 시도 기록이 있는 결과(withAttempts명)에서만 더한다
   const modes = {};
   for (const mode of ["turn", "front"]) {
     const mine = pairs.map((p) => p[mode]);
     if (!mine.length) continue;
+    const logged = mine.filter((r) => r.attempts);
     modes[mode] = {
       people: mine.length,
       runs: mine.reduce((a, r) => a + r.runs, 0),
-      tried: mine.reduce((a, r) => a + (r.tried ?? r.runs), 0),
-      failed: mine.reduce((a, r) => a + (r.failed ?? 0), 0),
-      reasons: mine.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      withAttempts: logged.length,
+      tried: logged.reduce((a, r) => a + r.tried, 0),
+      failed: logged.reduce((a, r) => a + r.failed, 0),
+      reasons: logged.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
       opposite: mine.flatMap((r) => r.opposite),
     };
   }
+  // 흔들림은 참가자마다 두 방식 모두에서 잰 부위만으로 평균 낸다(한쪽에만 있는 부위가 그 방식을 안정적으로 보이게 하지 않게).
+  // 공통 부위가 없으면 그 참가자의 흔들림은 null
+  const common = (p) => {
+    const ids = Object.keys(p.turn.spreadByPart).filter((id) => Number.isFinite(p.turn.spreadByPart[id]) && Number.isFinite(p.front.spreadByPart[id]));
+    if (!ids.length) return { turn: null, front: null, parts: 0 };
+    return { turn: mean(ids.map((id) => p.turn.spreadByPart[id])), front: mean(ids.map((id) => p.front.spreadByPart[id])), parts: ids.length };
+  };
+  const shared = new Map(pairs.map((p) => [p, common(p)]));
   // 평균 내는 지표는 지표마다 두 방식 모두에 값이 있는 참가자만 쓴다(한쪽만 빠진 사람이 평균을 기울이지 않게). pairs: 그 사람 수
   const metric = (pick, n) => {
-    const ok = pairs.filter((p) => Number.isFinite(pick(p.turn)) && Number.isFinite(pick(p.front)));
-    return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p.turn))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p.front))), n) : null };
+    const ok = pairs.filter((p) => Number.isFinite(pick(p, "turn")) && Number.isFinite(pick(p, "front")));
+    return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p, "turn"))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p, "front"))), n) : null };
   };
+  const field = (key) => (p, mode) => p[mode][key];
   const metrics = {
-    headlineSame: metric((r) => r.headlineSame, 1),
-    evidenceSame: metric((r) => r.evidenceSame, 1),
-    spread: metric((r) => r.spread, 2),
-    seconds: metric((r) => r.seconds, 1),
+    headlineSame: metric(field("headlineSame"), 1),
+    evidenceSame: metric(field("evidenceSame"), 1),
+    spread: metric((p, mode) => shared.get(p)[mode], 2),
+    secondsDone: metric(field("secondsDone"), 1),
+    // 실패까지 포함한 시간은 두 방식 모두 시도 기록이 있는 참가자만
+    secondsWithFailures: metric(field("secondsWithFailures"), 1),
   };
   // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)
   const byPart = {};
@@ -98,7 +113,10 @@ export function compare(rows) {
     .map(([id, v]) => ({ id, people: v.turn.length, turn: round(mean(v.turn)), front: round(mean(v.front)), diff: round(mean(v.front) - mean(v.turn)) }))
     .sort((a, b) => b.diff - a.diff || a.id.localeCompare(b.id));
   // 참가자마다 정면만이 더 흔들렸나(+) 덜 흔들렸나(-)
-  const perPerson = pairs.map((p) => ({ who: p.who, spreadDiff: diffOf(p.turn.spread, p.front.spread), secondsDiff: diffOf(p.turn.seconds, p.front.seconds, 1) }));
+  const perPerson = pairs.map((p) => {
+    const s = shared.get(p);
+    return { who: p.who, commonParts: s.parts, spreadDiff: diffOf(s.turn, s.front), secondsDiff: diffOf(p.turn.secondsWithFailures, p.front.secondsWithFailures, 1) };
+  });
   return { modes, metrics, perPerson, parts, unpaired, duplicate, noWho };
 }
 
