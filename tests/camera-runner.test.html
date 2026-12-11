@@ -254,6 +254,7 @@ $("repeat").onclick = async () => {
       const took = () => ({
         seconds: connectedAt === null ? 0 : r1(performance.now() - connectedAt),
         connectWait: r1((connectedAt ?? performance.now()) - attemptStartedAt),
+        connected: connectedAt !== null, // 카메라가 연결되지 못한 채 끝난 시도(권한 거부 등)는 촬영 방식의 실패가 아니다
       });
       try {
         finished = await mine.finished;

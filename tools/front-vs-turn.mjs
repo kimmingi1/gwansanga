@@ -50,6 +50,7 @@ export function rowOf(report, file = "") {
     tried: a?.tried ?? null,
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
+    connectFailed: a?.connectFailed ?? 0, // 카메라가 연결되지 못한 시도(방식의 실패와 따로)
     filled: a?.filled ?? null, // 끝난 것 가운데 구역 목표를 다 채운 수(모르면 null)
     endings: a?.endings ?? null, // 끝난 것의 종류(done, time, cut). 옛 결과에는 없다
     stopped: a?.stopped ?? 0,
@@ -114,6 +115,8 @@ export function compare(rows) {
       // 두 방식 모두 filled 기록이 있는 참가자만(같은 사람 집합)
       filled: filledPairs.reduce((a, p) => a + p[mode].filled, 0),
       filledOf: filledPairs.reduce((a, p) => a + p[mode].done, 0),
+      // 카메라 연결 실패(권한 거부 등)는 방식의 실패율에 넣지 않고 따로
+      connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
       stopped: both.reduce((a, r) => a + r.stopped, 0),
       stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),
