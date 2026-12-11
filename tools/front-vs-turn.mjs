@@ -93,6 +93,7 @@ export function compare(rows) {
   // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서. 시도와 실패는 두 방식 모두 시도 기록이 있는 참가자(withAttempts명)에서만
   // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
   const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
+  const endedPairs = logged.filter((p) => p.turn.endings && p.front.endings);
   const filledPairs = logged.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   const modes = {};
   for (const mode of ["turn", "front"]) {
@@ -106,8 +107,9 @@ export function compare(rows) {
       tried: both.reduce((a, r) => a + r.tried, 0),
       failed: both.reduce((a, r) => a + r.failed, 0),
       reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
-      // 끝난 촬영이 목표를 다 채웠나(done) 시간 제한(time)이나 끊김(cut)으로 모은 데까지 썼나. 종류 기록이 없는 결과는 빼고 센다
-      endings: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.endings ?? {})) acc[k] = (acc[k] ?? 0) + v; return acc; }, { done: 0, time: 0, cut: 0 }),
+      // 끝난 촬영이 목표를 다 채웠나(done) 시간 제한(time)이나 끊김(cut)으로 모은 데까지 썼나. 두 방식 모두 종류 기록이 있는 참가자만
+      endings: endedPairs.reduce((acc, p) => { for (const [k, v] of Object.entries(p[mode].endings)) acc[k] = (acc[k] ?? 0) + v; return acc; }, { done: 0, time: 0, cut: 0 }),
+      endingsOf: endedPairs.reduce((a, p) => a + p[mode].done, 0), // 위에 든 끝난 촬영 수
       // 구역 목표를 다 채운 수와, 그것을 셀 수 있었던 끝난 촬영 수(filledOf). done이어도 방향 대기 한도로 끝났으면 못 채운 것이다.
       // 두 방식 모두 filled 기록이 있는 참가자만(같은 사람 집합)
       filled: filledPairs.reduce((a, p) => a + p[mode].filled, 0),

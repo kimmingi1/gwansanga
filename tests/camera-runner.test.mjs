@@ -400,6 +400,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   assert.deepEqual([hh.modes.turn.filled, hh.modes.turn.filledOf, hh.modes.front.filled, hh.modes.front.filledOf], [1, 2, 1, 1]);
   const ii = compare([rowOf({ who: "I", attempts: h, summary: summarize([]) }), rowOf({ who: "I", mode: "front", attempts: attemptSummary([{ outcome: "done", seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([ii.modes.turn.filled, ii.modes.turn.filledOf], [0, 0], "한쪽에만 filled가 있으면 목표 달성 비교에서 뺀다");
+  const noEnd = { ...attemptSummary([{ outcome: "done", seconds: 5 }]) }; delete noEnd.endings;
+  const jj = compare([rowOf({ who: "J", attempts: h, summary: summarize([]) }), rowOf({ who: "J", mode: "front", attempts: noEnd, summary: summarize([]) })]);
+  assert.deepEqual([jj.modes.turn.endings, jj.modes.turn.endingsOf], [{ done: 0, time: 0, cut: 0 }, 0], "한쪽에만 끝난 종류가 있으면 빼고, 든 촬영 수를 낸다");
+  assert.equal(g.modes.front.endingsOf, 2);
   assert.deepEqual([g.modes.turn.endings, g.modes.front.endings], [{ done: 2, time: 0, cut: 0 }, { done: 0, time: 2, cut: 0 }]);
 });
 
