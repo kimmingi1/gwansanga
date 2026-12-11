@@ -115,7 +115,7 @@ export function summarize(runs) {
  *  권한 허용 대기)도 방식의 비용이 아니므로 connectWaitSeconds로 따로 두고 넣지 않는다. */
 export function attemptSummary(list) {
   // 촬영을 시작하지 못한 채 실패나 오류로 끝난 시도는 촬영 방식의 실패와 따로 센다(connectFailed):
-  // 카메라가 연결되지 못함(connected: false, 권한 거부나 카메라 없음)이나, 연결됐지만 첫 장면 전에 끝남(started: false, play() 거부 등)
+  // 카메라가 연결되지 못함(connected: false, 권한 거부나 카메라 없음)이나, 연결됐지만 재생이 시작되기 전에 끝남(started: false, play() 거부 등)
   const ended = list.filter((a) => a.outcome === "failed" || a.outcome === "error");
   const notStarted = (a) => a.connected === false || a.started === false;
   const connectFailed = ended.filter(notStarted);

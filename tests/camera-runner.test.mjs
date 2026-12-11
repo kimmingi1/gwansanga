@@ -300,6 +300,14 @@ test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 �
   let run;
   run = runCamera({ engine: createEngine({ content }), video: stuck, reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onStream: () => run.stop(), ...quick });
   assert.equal((await run.finished).outcome, "stopped");
+  // onPlaying: 재생이 시작되면 첫 판독 전에 한 번. play()가 거부되면 불리지 않는다
+  let played = 0;
+  const failRead = { read: async () => { throw new Error("read"); } };
+  await assert.rejects(runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: failRead, openStream: fakeCamera().open, now: clock(33), onPlaying: () => { played += 1; }, ...quick }).finished);
+  assert.equal(played, 1, "첫 판독이 실패해도 재생은 시작된 것");
+  const refused = { ...fakeVideo(), play: () => Promise.reject(new Error("play")) };
+  await assert.rejects(runCamera({ engine: createEngine({ content }), video: refused, reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onPlaying: () => { played += 1; }, ...quick }).finished);
+  assert.equal(played, 1, "play()가 거부되면 불리지 않는다");
   // 같은 정면 얼굴은 고개 돌리기 방식과 같은 풀이가 나온다(표준 얼굴은 보정 오차가 없다)
   const turned = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(Array.from({ length: 600 }, (_, i) => face([0, 0, 0, 14, 14, -14, -14][i % 7]))), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
   assert.equal(engine.read(measurement).headline, engine.read(turned.measurement).headline);

@@ -164,6 +164,7 @@ let current = null;
  * video      <video> 요소. 거울처럼 보이게 하는 것은 화면 쪽 CSS 몫.
  * onFrame    프레임마다 { report: FrameReport, face: {x, y, fill} | null, tier, t }.
  * onStream   카메라 스트림을 받아 video에 붙인 때 한 번(인자 없음). 권한 대기와 그 뒤를 나눠 잴 때 쓴다.
+ * onPlaying  video 재생이 시작된 때 한 번(인자 없음, 첫 판독 전). 연결·재생 오류와 판독 오류를 나눌 때 쓴다.
  * inspect    시험용. 받아들인 장면마다 보정 전후 값(engine.startMeasurement의 inspect, KNOWN_ISSUES 3).
  * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement, reason? }> }.
  *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음),
@@ -177,7 +178,7 @@ let current = null;
  * 시험용으로 reader(createFrameReader 대신), openStream, nextFrame, now를 바꿔 넣을 수 있다.
  */
 export function runCamera({
-  engine, video, onFrame = () => {}, onStream = () => {}, inspect = null, camera = CAMERA, options = STRICT,
+  engine, video, onFrame = () => {}, onStream = () => {}, onPlaying = () => {}, inspect = null, camera = CAMERA, options = STRICT,
   timeLimitMs = TIME_LIMIT_MS, minFramesAtLimit = MIN_AT_LIMIT,
   reader = null, openStream = openCameraStream, nextFrame = null, now = () => performance.now(),
 } = {}) {
@@ -243,6 +244,9 @@ export function runCamera({
       wake = null;
       if (stopped) { playing.catch(() => {}); return end("stopped"); }
       if (cutting) { playing.catch(() => {}); return end("cut"); }
+      onPlaying();
+      if (stopped) return end("stopped");
+      if (cutting) return end("cut");
       const frames = reader ?? createFrameReader(video);
       const next = nextFrame ?? videoFrames(video, () => stopped);
       frameWait = next;
