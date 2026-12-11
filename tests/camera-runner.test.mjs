@@ -429,6 +429,11 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const triesOf = (d, f) => attemptSummary([...Array(d)].map(() => ({ outcome: "done", seconds: 5, connected: true, started: true })).concat([...Array(f)].map(() => ({ outcome: "failed", reason: "none", seconds: 5, connected: true, started: true }))));
   const fw = compare([rowOf({ who: "A", attempts: triesOf(5, 0), summary: summarize([]) }), rowOf({ who: "A", mode: "front", attempts: triesOf(2, 0), summary: summarize([]) }), rowOf({ who: "B", attempts: triesOf(1, 1), summary: summarize([]) }), rowOf({ who: "B", mode: "front", attempts: triesOf(3, 3), summary: summarize([]) })]);
   assert.deepEqual([fw.modes.turn.failRate, fw.modes.front.failRate, fw.modes.turn.failRatePooled, fw.modes.front.failRatePooled], [25, 25, 14.3, 37.5]);
+  // 시도 기준 목표 달성률: 정면이 모두 실패해도 빠지지 않는다(정면 5번 실패, 고개 돌리기 5번 모두 채움)
+  const ok5 = attemptSummary([...Array(5)].map(() => ({ outcome: "done", filled: true, seconds: 5, connected: true, started: true })));
+  const bad5 = attemptSummary([...Array(5)].map(() => ({ outcome: "failed", reason: "none", seconds: 5, connected: true, started: true })));
+  const ft = compare([rowOf({ who: "P", attempts: ok5, summary: summarize([]) }), rowOf({ who: "P", mode: "front", attempts: bad5, summary: summarize([]) })]);
+  assert.deepEqual([ft.modes.turn.filledPerTry, ft.modes.front.filledPerTry, ft.modes.turn.filledPerTryOf, ft.modes.turn.filledOf], [100, 0, 1, 0]);
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const dd = compare([rowOf({ who: "L", attempts: rate, summary: summarize([]) }), rowOf({ who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");

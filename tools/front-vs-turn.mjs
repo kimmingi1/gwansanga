@@ -97,6 +97,7 @@ export function compare(rows) {
   // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
   const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
+  const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
   const endedPairs = logged.filter((p) => p.turn.endings && p.front.endings && p.turn.done > 0 && p.front.done > 0);
   const filledPairs = logged.filter((p) => p.turn.filled !== null && p.front.filled !== null && p.turn.done > 0 && p.front.done > 0);
@@ -120,6 +121,10 @@ export function compare(rows) {
       // 두 방식 모두 filled 기록이 있는 참가자만(같은 사람 집합)
       filled: filledPairs.reduce((a, p) => a + p[mode].filled, 0),
       filledOf: filledPairs.reduce((a, p) => a + p[mode].done, 0),
+      // 시도 기준 구역 목표 달성률(%): 참가자마다 filled / (done + failed)를 내 같은 무게로 평균. 한 방식이 모두 실패한 사람도 든다.
+      // 대상은 두 방식 모두 실제로 찍었고(shotPairs) filled 기록이 있는 참가자
+      filledPerTry: filledTried.length ? round(filledTried.reduce((x, p) => x + (100 * p[mode].filled) / (p[mode].done + p[mode].failed), 0) / filledTried.length, 1) : null,
+      filledPerTryOf: filledTried.length, // 위에 든 사람 수
       // 구역 목표 달성률(%) = filled / filledOf
       filledRate: (() => { const d = filledPairs.reduce((a, p) => a + p[mode].done, 0); return d ? round((100 * filledPairs.reduce((a, p) => a + p[mode].filled, 0)) / d, 1) : null; })(),
       // 실패율: 실제로 끝났거나(done) 실패한(failed) 촬영만을 분모로(연결 실패와 멈춤은 뺀다). 두 방식 모두 그런 촬영이 있는
