@@ -250,6 +250,7 @@ if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {
     console.error("쓰는 법: node tools/front-vs-turn.mjs <결과.json> ...");
     process.exit(1);
   }
-  const rows = files.map((f) => rowOf(JSON.parse(readFileSync(f, "utf8")), f));
+  // 윈도 편집기로 저장하면 앞에 BOM이 붙을 수 있어 떼고 읽는다
+  const rows = files.map((f) => rowOf(JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")), f));
   console.log(JSON.stringify(compare(rows), null, 2));
 }
