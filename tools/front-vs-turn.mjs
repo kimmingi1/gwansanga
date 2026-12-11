@@ -256,6 +256,7 @@ export function compare(rows) {
   // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서. 시도와 실패는 두 방식 모두 시도 기록이 있는 참가자(withAttempts명)에서만
   // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
   const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
+  const sameClock = (p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect";
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
   // 시도 기록은 있지만 한 방식에서 끝남도 실패도 없어 비교(실패율, 목표 달성, 시간)에서 빠진 참가자와 그 까닭(#36 리뷰).
   // 찍다가 포기(stoppedAfterStart)가 잦은 방식이 완료한 사람 위주로만 남지 않게 따로 보인다
@@ -330,7 +331,9 @@ export function compare(rows) {
       // 재생 뒤 멈춤(찍다가 포기)은 확인된 것만 더하고, started 기록이 없어 재생 여부를 모르는 결과의 멈춤은 stoppedUnknown으로 따로
       stoppedAfterStart: both.reduce((a, r) => a + (r.stoppedAfterStart ?? 0), 0),
       stoppedUnknown: both.reduce((a, r) => a + r.stoppedUnknown, 0),
-      stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),
+      // 멈춘 시간은 두 방식 모두 카메라 연결 뒤부터 잰 참가자(timeFrom "connect")만 더한다. 권한 대기가 한 방식에만 섞이지 않게(#36 리뷰)
+      stoppedSeconds: round(logged.filter(sameClock).reduce((a, p) => a + p[mode].stoppedSeconds, 0), 1),
+      stoppedSecondsOf: logged.filter(sameClock).length, // 위에 든 사람 수
     };
   }
   const oneSided = pairs.filter((p) => p.turn.attempts !== p.front.attempts)

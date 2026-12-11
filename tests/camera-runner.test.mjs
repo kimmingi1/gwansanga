@@ -577,6 +577,12 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const fl3 = compare([rowR("L", "turn", fr3(["가", "나"])), rowR("L", "front", fr3(["가", "가"])), rowR("M", "turn", [{ headline: "a", evidence: [] }, { headline: "a", evidence: [] }]), rowR("M", "front", [{ headline: "a", evidence: [] }, { headline: "a", evidence: [] }])]);
   assert.deepEqual([fl3.metrics.firstLineSame.pairs, fl3.metrics.firstLineSame.turn, fl3.metrics.firstLineSame.front], [1, 0, 100]);
   assert.equal(fl3.metrics.headlineSame.pairs, 2);
+  // 멈춘 시간은 두 방식 모두 연결 뒤 기준인 짝만 더한다
+  const stNew = [{ outcome: "stopped", seconds: 4, connectWait: 0, started: true }, { outcome: "done", seconds: 5, connectWait: 0, started: true }];
+  const stOld = [{ outcome: "stopped", seconds: 9, started: true }, { outcome: "done", seconds: 5, started: true }];
+  const mk = (who, mode, list) => rowOf({ study: "T", who, mode, tries: list, summary: summarize([]) });
+  const sc = compare([mk("P", "turn", stNew), mk("P", "front", stNew), mk("Q", "turn", stNew), mk("Q", "front", stOld)]);
+  assert.deepEqual([sc.modes.front.stoppedSeconds, sc.modes.front.stoppedSecondsOf, sc.modes.front.stopped], [4, 1, 2]);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));
@@ -648,7 +654,7 @@ test("front-vs-turn: 일치율은 두 방식의 같은 촬영 횟수로 맞추�
   // 돌리기는 앞 2번이 같고 뒤에서 갈림, 정면만은 2번만 찍음: 앞 2번끼리 견주면 둘 다 100
   const { metrics, modes } = compare([rep("A", "turn", ["가", "가", "나", "다", "라"], a5), rep("A", "front", ["가", "가"], a2)]);
   assert.deepEqual(metrics.headlineSame, { pairs: 1, turn: 100, front: 100 });
-  assert.deepEqual([modes.turn.tried, modes.turn.failed, modes.turn.stopped, modes.turn.stoppedSeconds], [8, 0, 3, 12], "멈춘 세 번이 tried의 차이를 설명한다");
+  assert.deepEqual([modes.turn.tried, modes.turn.failed, modes.turn.stopped, modes.turn.stoppedSecondsOf], [8, 0, 3, 0], "멈춘 세 번이 tried의 차이를 설명한다(시간 기준을 모르는 옛 형식이라 멈춘 시간은 더하지 않는다)");
 });
 
 test("참가자 기호: 영문·숫자 1~4글자만 받고 자르지 않는다(TEAM1과 TEAM2가 같은 기호가 되지 않게)", () => {
