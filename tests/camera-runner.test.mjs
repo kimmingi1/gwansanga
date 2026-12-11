@@ -446,6 +446,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const dd = compare([rowOf({ study: "T", who: "L", attempts: rate, summary: summarize([]) }), rowOf({ study: "T", who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");
+  assert.deepEqual([dd.modes.turn.failed, dd.modes.turn.reasons, dd.modes.turn.failedAll], [0, {}, 1], "비교용 실패 건수와 이유도 실패율과 같은 사람들로, 전체 건수는 failedAll");
   assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
   // 권한 거부로 끝난 촬영이 0인 쪽이 있으면 목표 달성과 끝난 종류에서도 뺀다
   const deniedF = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false, filled: null }]);

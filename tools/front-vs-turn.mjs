@@ -112,13 +112,16 @@ export function compare(rows) {
     const mine = pairs.map((p) => p[mode]);
     if (!mine.length) continue;
     const both = logged.map((p) => p[mode]);
+    const shot = shotPairs.map((p) => p[mode]);
     modes[mode] = {
       people: mine.length,
       runs: mine.reduce((a, r) => a + r.runs, 0),
       withAttempts: both.length,
       tried: both.reduce((a, r) => a + r.tried, 0),
-      failed: both.reduce((a, r) => a + r.failed, 0),
-      reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      // 비교용 실패 건수와 이유는 실패율과 같은 사람들(shotPairs, 두 방식 모두 실제로 찍음)로. 시도 기록이 있는 모든 짝의 건수는 failedAll
+      failed: shot.reduce((a, r) => a + r.failed, 0),
+      reasons: shot.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      failedAll: both.reduce((a, r) => a + r.failed, 0),
       // 끝난 종류: 실행기가 다 모았다고 끝냄(done), 시간 제한(time), 끊김(cut). done은 종료 유형일 뿐 구역 목표 달성이 아니다
       // (방향 대기 한도로도 done이 된다. 달성은 아래 filledRate). 두 방식 모두 종류 기록이 있는 참가자만
       endings: endedPairs.reduce((acc, p) => { for (const [k, v] of Object.entries(p[mode].endings)) acc[k] = (acc[k] ?? 0) + v; return acc; }, { done: 0, time: 0, cut: 0 }),
