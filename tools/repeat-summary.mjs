@@ -36,6 +36,24 @@ const mostOf = (keys) => {
 };
 
 /**
+ * 부위마다 여러 번 잰 z의 흔들림(표준편차, 단계 단위). 근거로 나왔든 아니든 모든 부위를 센다.
+ * 같은 사람을 다시 찍었을 때 값이 얼마나 흔들리는지를 촬영 방식끼리 견주는 데 쓴다(이슈 #35: 정면 고정 대 고개 돌리기).
+ * 두 번 넘게 잰 부위만. mean은 그 부위들의 평균.
+ */
+export function spreadOf(runs) {
+  const ids = [...new Set(runs.flatMap((r) => Object.keys(r.parts ?? {})))].sort();
+  const byPart = {};
+  for (const id of ids) {
+    const zs = runs.map((r) => r.parts?.[id]?.z).filter(Number.isFinite);
+    if (zs.length < 2) continue;
+    const mean = zs.reduce((a, b) => a + b, 0) / zs.length;
+    byPart[id] = Math.round(100 * Math.sqrt(zs.reduce((a, z) => a + (z - mean) ** 2, 0) / (zs.length - 1))) / 100;
+  }
+  const values = Object.values(byPart);
+  return { mean: values.length ? Math.round((100 * values.reduce((a, b) => a + b, 0)) / values.length) / 100 : null, byPart };
+}
+
+/**
  * 여러 번 찍은 것의 요약.
  *  headline / evidence   가장 흔한 것과 그 횟수, 두 번씩 짝지었을 때 같은 몫(%)
  *  parts                 한 번이라도 근거로 나온 부위마다: 근거로 나온 횟수(named), 매번의 판정(high, low,
@@ -57,6 +75,8 @@ export function summarize(runs) {
     evidence: { ...mostOf(evidences), sameRate: sameRate(evidences) },
     opposite: parts.filter((p) => p.opposite).map((p) => p.id),
     meanQuality: runs.length ? Math.round((100 * runs.reduce((a, r) => a + r.quality, 0)) / runs.length) / 100 : null,
+    meanSeconds: runs.length ? Math.round((10 * runs.reduce((a, r) => a + r.seconds, 0)) / runs.length) / 10 : null,
+    spread: spreadOf(runs),
     parts,
   };
 }

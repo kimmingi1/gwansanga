@@ -23,6 +23,18 @@ const VENDOR = new URL("./vendor/mediapipe/", import.meta.url).href;
 
 /** 촬영 조건. capture-room.js의 STRICT, 중간전시 app-v3.js captureOptions()와 같다. */
 export const STRICT = { maxPitch: 8, maxPitchDown: 20, maxRoll: 15, maxCenterOffset: 0.12, minFaceFill: 0.36, maxFaceFill: 0.55, limits: { smile: 0.2, jawOpen: 0.08, blink: 0.4, frown: 0.25 } };
+/**
+ * 정면 고정 촬영(이슈 #35 시험용). STRICT 위에 겹쳐 쓴다: runCamera({ options: { ...STRICT, ...FRONT_ONLY } }).
+ * 고개를 돌리라고 하지 않고 정면 장면만 모은다. 양옆 장면이 없으므로 estimate()가 양쪽 보정 오차를 서로 지우는
+ * 일도 없다: 대신 정면에 가까운 장면(|yaw| 12도 이하)만 받고 그것을 한 묶음으로 본다(sideYaw를 maxYaw와 같게).
+ * 장면 수 40은 돌리기 방식의 합(15 + 10 + 10)과 비슷하게 맞춘 값. ARTIFICIAL, 모두.
+ */
+export const FRONT_ONLY = Object.freeze({
+  maxYaw: 12,
+  sideYaw: 12,
+  zones: Object.freeze({ front: Object.freeze({ min: -12, max: 12, frames: 40 }) }),
+  zoneOrder: Object.freeze(["front"]),
+});
 const TIME_LIMIT_MS = 40000; // ARTIFICIAL: 얼굴을 처음 본 뒤 이만큼 지나면 모은 것으로 끝낸다(capture-room.js와 같음)
 const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때. 모자라면 failed(측정을 풀이에 쓰지 않음)
 const LIGHT_EVERY_MS = 500; // ARTIFICIAL: 화면 밝기를 재는 간격

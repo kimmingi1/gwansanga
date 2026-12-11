@@ -5,11 +5,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEngine, loadPartsContent } from "../src/engine/api.js";
-import { runCamera, STRICT, videoFrames } from "../src/engine/camera-runner.js";
+import { runCamera, STRICT, FRONT_ONLY, videoFrames } from "../src/engine/camera-runner.js";
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
 import { runOf, summarize } from "../tools/repeat-summary.mjs";
+import { rowOf, compare } from "../tools/front-vs-turn.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
 const W = 1280, H = 720, PX = 18;
@@ -271,7 +272,38 @@ test("촬영 조건은 중간전시와 같은 STRICT이고, 실행 중 늦춰도
   assert.equal(STRICT.maxPitch, 8);
 });
 
+test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 장면만으로 끝나고, 옆으로 돌린 장면은 받지 않는다", async () => {
+  const list = Array.from({ length: 600 }, (_, i) => face([0, 2, -2, 20][i % 4]));
+  const reports = [];
+  const engine = createEngine({ content });
+  const { outcome, measurement } = await runCamera({ engine, video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), options: { ...STRICT, ...FRONT_ONLY }, onFrame: (f) => reports.push(f), ...quick }).finished;
+  assert.equal(outcome, "done");
+  assert.deepEqual(validateMeasurement(measurement), []);
+  assert.equal(measurement.context.captureTier, 0, "정면만 봐도 조건을 늦추지 않는다");
+  assert.ok(reports.some((r) => r.report.reason === "yaw"), "20도 돌린 장면은 거절한다");
+  assert.ok(reports.every((r) => r.report.nextZone === "front" || r.report.nextZone === null), "옆 방향을 요구하지 않는다");
+  assert.ok(Object.isFrozen(FRONT_ONLY) && FRONT_ONLY.zones.front.frames === 40);
+  // 같은 정면 얼굴은 고개 돌리기 방식과 같은 풀이가 나온다(표준 얼굴은 보정 오차가 없다)
+  const turned = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(Array.from({ length: 600 }, (_, i) => face([0, 0, 0, 14, 14, -14, -14][i % 7]))), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
+  assert.equal(engine.read(measurement).headline, engine.read(turned.measurement).headline);
+});
+
 // 연속 촬영 요약(tools/repeat-summary.mjs)
+
+test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고, front-vs-turn이 방식끼리 견준다", () => {
+  const run = (z, seconds) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds, headline: "가", evidence: ["eyeSize"], names: { eyeSize: "큰 눈" }, parts: { eyeSize: { dir: "high", z }, noseWidth: { dir: "middle", z: 0.1 } } });
+  const turn = summarize([run(1, 10), run(2, 12), run(3, 14)]);
+  assert.equal(turn.spread.byPart.eyeSize, 1);
+  assert.equal(turn.spread.byPart.noseWidth, 0);
+  assert.equal(turn.spread.mean, 0.5);
+  assert.equal(turn.meanSeconds, 12);
+  const front = summarize([run(1, 6), run(1.5, 6), run(2, 6)]);
+  const { modes, parts } = compare([rowOf({ summary: turn }, "a"), rowOf({ mode: "front", summary: front }, "b")]);
+  assert.equal(modes.turn.spread, 0.5);
+  assert.equal(modes.front.spread, 0.25);
+  assert.equal(modes.front.seconds, 6);
+  assert.deepEqual(parts.find((p) => p.id === "eyeSize"), { id: "eyeSize", turn: 1, front: 0.5, diff: -0.5 });
+});
 
 test("연속 촬영: 같은 얼굴을 여러 번 찍으면 첫 문장과 근거가 모두 같다고 센다", async () => {
   const sweep = [0, 0, 0, 14, 14, -14, -14];
