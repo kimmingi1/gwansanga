@@ -283,6 +283,10 @@ test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 �
   assert.ok(reports.some((r) => r.report.reason === "yaw"), "20도 돌린 장면은 거절한다");
   assert.ok(reports.every((r) => r.report.nextZone === "front" || r.report.nextZone === null), "옆 방향을 요구하지 않는다");
   assert.ok(Object.isFrozen(FRONT_ONLY) && FRONT_ONLY.zones.front.frames === 40);
+  // onStream: 스트림을 video에 붙인 때 한 번(재생과 판독 전)
+  let streamed = 0;
+  await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), options: { ...STRICT, ...FRONT_ONLY }, onStream: () => { streamed += 1; }, ...quick }).finished;
+  assert.equal(streamed, 1);
   // 같은 정면 얼굴은 고개 돌리기 방식과 같은 풀이가 나온다(표준 얼굴은 보정 오차가 없다)
   const turned = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(Array.from({ length: 600 }, (_, i) => face([0, 0, 0, 14, 14, -14, -14][i % 7]))), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
   assert.equal(engine.read(measurement).headline, engine.read(turned.measurement).headline);

@@ -161,6 +161,7 @@ let current = null;
  * engine     createEngine()으로 만든 엔진. 측정(session)은 여기서 만든다.
  * video      <video> 요소. 거울처럼 보이게 하는 것은 화면 쪽 CSS 몫.
  * onFrame    프레임마다 { report: FrameReport, face: {x, y, fill} | null, tier, t }.
+ * onStream   카메라 스트림을 받아 video에 붙인 때 한 번(인자 없음). 권한 대기와 그 뒤를 나눠 잴 때 쓴다.
  * inspect    시험용. 받아들인 장면마다 보정 전후 값(engine.startMeasurement의 inspect, KNOWN_ISSUES 3).
  * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement, reason? }> }.
  *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음),
@@ -174,7 +175,7 @@ let current = null;
  * 시험용으로 reader(createFrameReader 대신), openStream, nextFrame, now를 바꿔 넣을 수 있다.
  */
 export function runCamera({
-  engine, video, onFrame = () => {}, inspect = null, camera = CAMERA, options = STRICT,
+  engine, video, onFrame = () => {}, onStream = () => {}, inspect = null, camera = CAMERA, options = STRICT,
   timeLimitMs = TIME_LIMIT_MS, minFramesAtLimit = MIN_AT_LIMIT,
   reader = null, openStream = openCameraStream, nextFrame = null, now = () => performance.now(),
 } = {}) {
@@ -231,6 +232,7 @@ export function runCamera({
       }
       stream = opened;
       video.srcObject = stream;
+      onStream();
       const playing = Promise.resolve(video.play?.());
       await Promise.race([playing, woken()]);
       wake = null;
