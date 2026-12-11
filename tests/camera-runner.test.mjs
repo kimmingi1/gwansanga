@@ -286,6 +286,10 @@ test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 �
   // 같은 정면 얼굴은 고개 돌리기 방식과 같은 풀이가 나온다(표준 얼굴은 보정 오차가 없다)
   const turned = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(Array.from({ length: 600 }, (_, i) => face([0, 0, 0, 14, 14, -14, -14][i % 7]))), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
   assert.equal(engine.read(measurement).headline, engine.read(turned.measurement).headline);
+  // 품질은 고개 돌리기와 같은 3방향 척도: 정면만 채우면 방향 몫이 1/3이고 no-turn이 남는다(#36 리뷰)
+  assert.ok(measurement.quality.reasons.includes("no-turn"));
+  assert.ok(!turned.measurement.quality.reasons.includes("no-turn"));
+  assert.ok(measurement.quality.score < turned.measurement.quality.score);
 });
 
 // 연속 촬영 요약(tools/repeat-summary.mjs)

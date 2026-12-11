@@ -134,7 +134,9 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
         const snap = capture.snapshot(calibration);
         const values = Object.fromEntries(Object.entries(snap.values).map(([k, v]) => [k, finite(v) ? v : null]));
         const zonesHave = Object.entries(capture.options.zones).filter(([n, z]) => (snap.zones[n] ?? 0) >= z.frames).length;
-        const turn = zonesHave / Object.keys(capture.options.zones).length;
+        // 품질의 방향 점수는 qualityTurnZones(기본: 설정된 구역 수) 중 몇 방향을 채웠나. 정면 고정(FRONT_ONLY)은 3으로 두어
+        // 고개 돌리기와 같은 척도로 본다: 정면만 채우면 1/3이고 no-turn이 남는다(이슈 #35, #36 리뷰)
+        const turn = Math.min(1, zonesHave / (capture.options.qualityTurnZones ?? Object.keys(capture.options.zones).length));
         const weight = clamp01(capture.totalWeight / capture.options.targetWeight);
         const score = clamp01(QUALITY_WEIGHTS.stability * snap.stability + QUALITY_WEIGHTS.weight * weight + QUALITY_WEIGHTS.turn * turn);
         const reasons = [];

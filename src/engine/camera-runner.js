@@ -34,6 +34,8 @@ export const FRONT_ONLY = Object.freeze({
   sideYaw: 12,
   zones: Object.freeze({ front: Object.freeze({ min: -12, max: 12, frames: 40 }) }),
   zoneOrder: Object.freeze(["front"]),
+  // 촬영을 끝내는 조건은 정면 한 구역이지만, 품질 점수의 방향 몫은 고개 돌리기(정면·왼쪽·오른쪽)와 같은 3방향 기준으로 매긴다
+  qualityTurnZones: 3,
 });
 const TIME_LIMIT_MS = 40000; // ARTIFICIAL: 얼굴을 처음 본 뒤 이만큼 지나면 모은 것으로 끝낸다(capture-room.js와 같음)
 const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때. 모자라면 failed(측정을 풀이에 쓰지 않음)
