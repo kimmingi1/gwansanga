@@ -25,7 +25,8 @@ export function rowOf(report, file = "") {
     who: report.who ?? null,
     // 연속 촬영("repeat")만 견준다. 한 번 찍기("single")는 시간과 흔들림의 뜻이 달라 뺀다. 옛 결과는 kind가 없어 연속 촬영으로 본다
     kind: report.kind ?? "repeat",
-    startedAt: report.startedAt ?? null,
+    // 연속 촬영을 시작한 시각(ISO 문자열). 고치기 전 결과에는 페이지 기준 경과 시간(숫자)이 들어간 것이 있어, 날짜가 아니면 버린다
+    startedAt: typeof report.startedAt === "string" && Number.isFinite(Date.parse(report.startedAt)) ? report.startedAt : null,
     mode: report.mode ?? "turn",
     runs: s.runs ?? 0,
     headlineSame: s.headline?.sameRate ?? null,
@@ -172,7 +173,7 @@ export function compare(rows) {
   const perPerson = pairs.map((p) => {
     const s = shared.get(p);
     // 어느 방식을 먼저 찍었나(시작 시각으로). 시각이 없으면 null
-    const order = p.turn.startedAt && p.front.startedAt ? (p.front.startedAt < p.turn.startedAt ? "front-first" : "turn-first") : null;
+    const order = p.turn.startedAt && p.front.startedAt ? (Date.parse(p.front.startedAt) < Date.parse(p.turn.startedAt) ? "front-first" : "turn-first") : null;
     return { who: p.who, order, commonParts: s.parts, spreadDiff: diffOf(s.turn, s.front), secondsDiff: diffOf(p.turn.secondsWithFailures, p.front.secondsWithFailures, 1) };
   });
   // 먼저 찍은 방식별 사람 수: 한쪽으로 쏠리면 익숙함이 방식의 효과처럼 섞인다

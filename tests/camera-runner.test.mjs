@@ -390,6 +390,8 @@ test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 �
   assert.deepEqual(unpaired, [{ who: "B", has: "turn" }], "한 번 찍기로는 짝을 채우지 않는다");
   assert.equal(perPerson[0].order, "front-first");
   assert.deepEqual(orders, { frontFirst: 1, turnFirst: 0, unknown: 0 });
+  const old = compare([rowOf({ startedAt: 52345.6, who: "C", summary: s }), rowOf({ startedAt: "2026-12-11T09:00:00Z", who: "C", mode: "front", summary: s })]);
+  assert.equal(old.perPerson[0].order, null, "날짜가 아닌 시작 시각(고치기 전 결과)으로 순서를 정하지 않는다");
 });
 
 test("front-vs-turn: 일치율은 두 방식의 같은 촬영 횟수로 맞추고, 멈춘 시도는 따로 센다", () => {

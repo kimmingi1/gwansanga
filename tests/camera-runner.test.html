@@ -197,7 +197,7 @@ $("repeat").onclick = async () => {
   // attempts: 시도마다의 결과와 걸린 시간(카메라 열기부터 끝날 때까지, 사이 쉬는 3초는 뺌).
   const attempts = [];
   // 이 연속 촬영을 시작한 시각: 같은 참가자의 두 방식 중 어느 쪽을 먼저 찍었는지 비교 도구가 알 수 있게(이슈 #35)
-  const startedAt = new Date().toISOString();
+  const sessionStartedAt = new Date().toISOString();
   busy(true);
   shown = null; showPath(); // 앞의 한 번 찍은 풀이 경로를 연속 촬영 결과와 섞어 보이지 않게
   repeating = true; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = "";
@@ -240,8 +240,8 @@ $("repeat").onclick = async () => {
       const waiting = setTimeout(() => { $("between").textContent = "카메라가 아직 안 열렸어요. 브라우저의 카메라 권한 요청을 허용해 주세요"; }, NO_FACE_S * 1000);
       run = mine;
       let finished;
-      const startedAt = performance.now();
-      const took = () => Math.round((performance.now() - startedAt) / 100) / 10;
+      const attemptStartedAt = performance.now();
+      const took = () => Math.round((performance.now() - attemptStartedAt) / 100) / 10;
       try {
         finished = await mine.finished;
         attempts.push({ outcome: finished.outcome, reason: finished.reason ?? null, seconds: took() });
@@ -258,7 +258,7 @@ $("repeat").onclick = async () => {
       if (!finished.measurement) break; // 멈춤
       const reading = one.read(finished.measurement);
       runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
-      report = { kind: "repeat", startedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
+      report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
       $("summary").textContent = JSON.stringify(report.summary, null, 2);
       // 복사는 연속 촬영이 끝난 뒤(finally)에만 켠다: 도중에 복사하면 뒤의 실패와 다시 찍기가 빠진다(#36 리뷰). 멈춤을 누르면 그때까지 것을 복사할 수 있다
     }
@@ -269,7 +269,7 @@ $("repeat").onclick = async () => {
     // 끝난 뒤에 실패한 시도(다시 찍기를 기다리다 멈춤 등)도 복사 결과에 넣는다(#36 리뷰)
     // 끝난 촬영이 하나도 없어도 시도가 있었으면 실패 기록을 낸다: 실패가 잦은 방식이 비교에서 빠지지 않게(#36 리뷰)
     if (runs.length) report = { ...report, attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })) };
-    else if (attempts.length) report = { kind: "repeat", startedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize([]), runs: [] };
+    else if (attempts.length) report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize([]), runs: [] };
     $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : attempts.length ? "끝난 촬영은 없지만 실패 기록을 \"결과 복사\"로 보낼 수 있어요" : "");
     $("copy").disabled = !(runs.length || attempts.length);
   }
