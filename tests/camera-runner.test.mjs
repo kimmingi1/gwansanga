@@ -410,6 +410,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 연결은 됐지만 재생 시작 전에 난 오류(play() 거부)도 방식의 실패가 아니다
   const play = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0.2, connected: true, started: false }, { outcome: "failed", reason: "none", seconds: 30, connected: true, started: true }]);
   assert.deepEqual([play.failed, play.connectFailed, play.connectFailedReasons], [1, 1, { "error:NotAllowedError": 1 }]);
+  // 시작 실패 뒤의 대기는 시간에 넣지 않는다
+  const wait = attemptSummary([{ outcome: "error", reason: "error:AbortError", seconds: 0, connected: true, started: false, retryWait: 7 }, { outcome: "failed", reason: "none", seconds: 10, connected: true, started: true, retryWait: 3 }, { outcome: "done", seconds: 10, connected: true, started: true }]);
+  assert.deepEqual([wait.retryWaitSeconds, wait.totalSeconds, wait.secondsPerDone], [3, 23, 23]);
   // 실패율의 분모는 끝남 + 실패(성공 4, 실패 1, 권한 거부 1 → 20%)
   const rate = attemptSummary([...[1, 2, 3, 4].map(() => ({ outcome: "done", seconds: 5, connected: true })), { outcome: "failed", reason: "none", seconds: 5, connected: true }, { outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const rr = compare([rowOf({ who: "K", attempts: rate, summary: summarize([]) }), rowOf({ who: "K", mode: "front", attempts: rate, summary: summarize([]) })]);

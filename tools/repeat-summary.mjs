@@ -125,7 +125,8 @@ export function attemptSummary(list) {
   const stopped = list.filter((a) => a.outcome === "stopped");
   const sum = (xs) => xs.reduce((a, x) => a + x.seconds, 0);
   // 실패 뒤 다시 찍기까지 기다린 시간(retryWait)은 실패의 비용이므로 실제 소요 시간에 더하고 따로도 낸다
-  const retryWait = list.reduce((a, x) => a + (x.retryWait ?? 0), 0);
+  // 방식의 실패(failed) 뒤의 대기만 더한다. 연결·시작 실패 뒤의 대기는 카메라 문제라 그 방식의 비용이 아니다
+  const retryWait = failed.reduce((a, x) => a + (x.retryWait ?? 0), 0);
   const total = sum(done) + sum(failed) + retryWait;
   const reasons = {};
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
