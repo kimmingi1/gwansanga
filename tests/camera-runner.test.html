@@ -36,7 +36,7 @@
     <li>5번 찍는다. 카메라 화면 위 <b>초록 글씨</b>대로 정면을 보고, 고개를 화면 왼쪽, 오른쪽으로 살짝(15도쯤) 돌린다. 검은 글씨는 고칠 것(더 가까이 등)이다. 촬영 사이 3초는 정면으로.</li>
     <li>끝나면 "결과 복사"를 눌러 받은 사람에게 붙여 보낸다.</li>
   </ol>
-  카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. "결과 복사"에 들어가는 것: 날짜, 참가자 기호와 촬영 방식, 연속 촬영을 시작한 시각, 시도마다 끝남·실패·멈춤과 실패 이유, 걸린 시간, 촬영마다의 첫 풀이 문장과 근거 부위, 촬영 품질 점수, 부위별 판정(높음·낮음)과 측정값을 기준값에 견준 수치(얼굴 사진이나 좌표는 아님), 고개 각도 구역(정면·왼쪽·오른쪽)마다 얼굴 비율의 평균(고개 보정 전후). 이름은 들어가지 않는다.
+  카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. "결과 복사"에 들어가는 것: 날짜, 참가자 기호와 촬영 방식, 연속 촬영을 시작한 시각, 시도마다(차례대로) 끝남·실패·멈춤과 실패 이유, 걸린 시간(tries)과 그 집계(attempts), 촬영마다의 첫 풀이 문장과 근거 부위, 촬영 품질 점수, 부위별 판정(높음·낮음)과 측정값을 기준값에 견준 수치(얼굴 사진이나 좌표는 아님), 고개 각도 구역(정면·왼쪽·오른쪽)마다 얼굴 비율의 평균(고개 보정 전후). 이름은 들어가지 않는다.
 </div>
 <p style="color:#666;font-size:13px">개발용: 저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 페이지를 열면 모델만 읽고, 카메라는 버튼을 눌러야 켠다.</p>
 <p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
@@ -254,7 +254,7 @@ $("repeat").onclick = async () => {
       if (!finished.measurement) break; // 멈춤
       const reading = one.read(finished.measurement);
       runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
-      report = { kind: "repeat", startedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
+      report = { kind: "repeat", startedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
       $("summary").textContent = JSON.stringify(report.summary, null, 2);
       // 복사는 연속 촬영이 끝난 뒤(finally)에만 켠다: 도중에 복사하면 뒤의 실패와 다시 찍기가 빠진다(#36 리뷰). 멈춤을 누르면 그때까지 것을 복사할 수 있다
     }
@@ -264,8 +264,8 @@ $("repeat").onclick = async () => {
     repeating = false; busy(false);
     // 끝난 뒤에 실패한 시도(다시 찍기를 기다리다 멈춤 등)도 복사 결과에 넣는다(#36 리뷰)
     // 끝난 촬영이 하나도 없어도 시도가 있었으면 실패 기록을 낸다: 실패가 잦은 방식이 비교에서 빠지지 않게(#36 리뷰)
-    if (runs.length) report = { ...report, attempts: attemptSummary(attempts) };
-    else if (attempts.length) report = { kind: "repeat", startedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), summary: summarize([]), runs: [] };
+    if (runs.length) report = { ...report, attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })) };
+    else if (attempts.length) report = { kind: "repeat", startedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize([]), runs: [] };
     $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : attempts.length ? "끝난 촬영은 없지만 실패 기록을 \"결과 복사\"로 보낼 수 있어요" : "");
     $("copy").disabled = !(runs.length || attempts.length);
   }
