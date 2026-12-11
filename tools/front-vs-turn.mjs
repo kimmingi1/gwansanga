@@ -10,6 +10,8 @@
 import { readFileSync } from "node:fs";
 
 const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : null);
+/** 두 값이 모두 숫자일 때만 b - a, 아니면 null(없는 값을 0으로 빼지 않게). */
+const diffOf = (a, b, n = 2) => (Number.isFinite(a) && Number.isFinite(b) ? round(b - a, n) : null);
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
 /** 결과 복사 하나 → 견줄 숫자. mode가 없으면(이슈 #35 전의 기록) 고개 돌리기로 본다. */
@@ -75,18 +77,21 @@ export function compare(rows) {
       seconds: avg((r) => r.seconds),
     };
   }
-  const partsOf = (mode) => {
-    const out = {};
-    for (const p of pairs) for (const [id, v] of Object.entries(p[mode].spreadByPart)) (out[id] ??= []).push(v);
-    return Object.fromEntries(Object.entries(out).map(([id, vs]) => [id, round(mean(vs))]));
-  };
-  const turn = partsOf("turn");
-  const front = partsOf("front");
-  const parts = Object.keys(turn).filter((id) => id in front).sort()
-    .map((id) => ({ id, turn: turn[id], front: front[id], diff: round(front[id] - turn[id]) }))
-    .sort((a, b) => b.diff - a.diff);
+  // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)
+  const byPart = {};
+  for (const p of pairs) {
+    for (const [id, t] of Object.entries(p.turn.spreadByPart)) {
+      const f = p.front.spreadByPart[id];
+      if (!Number.isFinite(t) || !Number.isFinite(f)) continue;
+      (byPart[id] ??= { turn: [], front: [] }).turn.push(t);
+      byPart[id].front.push(f);
+    }
+  }
+  const parts = Object.entries(byPart)
+    .map(([id, v]) => ({ id, people: v.turn.length, turn: round(mean(v.turn)), front: round(mean(v.front)), diff: round(mean(v.front) - mean(v.turn)) }))
+    .sort((a, b) => b.diff - a.diff || a.id.localeCompare(b.id));
   // 참가자마다 정면만이 더 흔들렸나(+) 덜 흔들렸나(-)
-  const perPerson = pairs.map((p) => ({ who: p.who, spreadDiff: round(p.front.spread - p.turn.spread), secondsDiff: round(p.front.seconds - p.turn.seconds, 1) }));
+  const perPerson = pairs.map((p) => ({ who: p.who, spreadDiff: diffOf(p.turn.spread, p.front.spread), secondsDiff: diffOf(p.turn.seconds, p.front.seconds, 1) }));
   return { modes, perPerson, parts, unpaired, duplicate, noWho };
 }
 

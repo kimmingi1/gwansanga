@@ -318,7 +318,17 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.deepEqual(unpaired, [{ who: "B", has: "front" }]);
   assert.deepEqual(duplicate, [{ who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
   assert.deepEqual(noWho, ["nobody"]);
-  assert.deepEqual(parts.find((p) => p.id === "eyeSize"), { id: "eyeSize", turn: 1, front: 0.5, diff: -0.5 });
+  assert.deepEqual(parts.find((p) => p.id === "eyeSize"), { id: "eyeSize", people: 1, turn: 1, front: 0.5, diff: -0.5 });
+});
+
+test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 때만 견주고, 없는 값의 차이는 null로 둔다", () => {
+  const row = (who, mode, byPart, spread, seconds) => rowOf({ who, mode, summary: { runs: 5, spread: { mean: spread, byPart }, meanSeconds: seconds } }, `${who}-${mode}`);
+  const { parts, perPerson } = compare([
+    row("A", "turn", { noseWidth: 0.4 }, 0.4, 10), row("A", "front", { noseWidth: 0.2, eyeSize: 0.1 }, 0.15, 8),
+    row("B", "turn", { eyeSize: 0.9 }, 0.9, null), row("B", "front", { noseWidth: 0.3 }, null, 7),
+  ]);
+  assert.deepEqual(parts, [{ id: "noseWidth", people: 1, turn: 0.4, front: 0.2, diff: -0.2 }], "A의 정면 눈과 B의 돌리기 눈은 견주지 않는다");
+  assert.deepEqual(perPerson, [{ who: "A", spreadDiff: -0.25, secondsDiff: -2 }, { who: "B", spreadDiff: null, secondsDiff: null }]);
 });
 
 test("연속 촬영: 같은 얼굴을 여러 번 찍으면 첫 문장과 근거가 모두 같다고 센다", async () => {

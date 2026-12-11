@@ -245,6 +245,8 @@ $("repeat").onclick = async () => {
     failure = `오류: ${error.name} ${error.message}`;
   } finally { // 어떻게 끝나든 단추와 상태를 되돌린다
     repeating = false; busy(false);
+    // 끝난 뒤에 실패한 시도(다시 찍기를 기다리다 멈춤 등)도 복사 결과에 넣는다(#36 리뷰)
+    if (report && runs.length) report = { ...report, attempts: attemptSummary(attempts) };
     $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : "");
     $("copy").disabled = !runs.length;
   }
