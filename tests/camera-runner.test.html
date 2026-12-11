@@ -219,6 +219,11 @@ $("repeat").onclick = async () => {
   };
   let failure = null; // 오류(콘텐츠를 못 불러옴, 카메라를 못 엶 등)면 그 내용을 남겨 보여 준다
   try {
+    // 얼굴 판독 모델을 시도 전에 준비한다(페이지를 열 때 실패했으면 다시 불러 본다). 여기서 실패하면 시도를 남기지 않고
+    // 오류로 안내한다: 모델 초기화 실패가 먼저 고른 방식의 실패로 세지지 않게(#36 리뷰)
+    $("between").textContent = "얼굴 판독 모델을 준비하는 중";
+    await prepareCamera();
+    $("model").textContent = cameraDelegate();
     const content = await loadPartsContent(); // 연속 촬영 동안 한 번만
     let retry = null; // 앞 촬영이 failed였으면 그 이유(첫 촬영이어도 안내하고 기다린다)
     for (let i = 0; i < times && repeating; i += 1) {
