@@ -394,6 +394,8 @@ test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 �
   assert.deepEqual(orders, { frontFirst: 1, turnFirst: 0, unknown: 0 });
   const old = compare([rowOf({ startedAt: 52345.6, who: "C", summary: s }), rowOf({ startedAt: "2026-12-11T09:00:00Z", who: "C", mode: "front", summary: s })]);
   assert.equal(rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }, { outcome: "failed", seconds: 3 }, { outcome: "done", seconds: 11 }] }).secondsDone, 10, "끝난 촬영의 시간은 연결 뒤부터 잰 tries로");
+  const mixed = compare([rowOf({ who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] })]);
+  assert.deepEqual(mixed.metrics.secondsDone, { pairs: 0, turn: null, front: null }, "시간을 잰 시작점이 다르면 견주지 않는다");
   assert.equal(old.perPerson[0].order, null, "날짜가 아닌 시작 시각(고치기 전 결과)으로 순서를 정하지 않는다");
 });
 

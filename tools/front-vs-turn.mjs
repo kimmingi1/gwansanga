@@ -54,6 +54,8 @@ export function rowOf(report, file = "") {
     // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
     // 권한 대기 제외: secondsWithFailures와 같은 시작점). 없으면(옛 결과) 첫 쓸 만한 장면부터 잰 meanSeconds
     secondsDone: doneSeconds(report.tries) ?? s.meanSeconds ?? null,
+    // secondsDone을 어디서부터 쟀나: "connect"(카메라 연결 뒤, tries) 또는 "firstFrame"(첫 쓸 만한 장면 뒤, 옛 결과)
+    secondsDoneFrom: doneSeconds(report.tries) !== null ? "connect" : s.meanSeconds != null ? "firstFrame" : null,
     secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null)
     totalSeconds: a?.totalSeconds ?? null, // 실패까지 포함한 전체 시도 시간
     done: a?.done ?? null,
@@ -153,7 +155,8 @@ export function compare(rows) {
     headlineSame: metric(same("headlines", "headlineSame"), 1),
     evidenceSame: metric(same("evidences", "evidenceSame"), 1),
     spread: metric((p, mode) => shared.get(p)[mode], 2),
-    secondsDone: metric(field("secondsDone"), 1),
+    // 끝난 촬영 시간은 두 방식의 시작점(secondsDoneFrom)이 같은 참가자끼리만 견준다
+    secondsDone: metric((p, mode) => (p.turn.secondsDoneFrom === p.front.secondsDoneFrom ? p[mode].secondsDone : null), 1),
     // 실패까지 포함한 시간은 두 방식 모두 시도 기록이 있는 참가자만
     secondsWithFailures: metric(field("secondsWithFailures"), 1),
     // 위 값은 끝난 촬영이 0건인 참가자를 뺀다. 그 시간이 묻히지 않게 두 방식 모두 시도 기록이 있는 참가자의

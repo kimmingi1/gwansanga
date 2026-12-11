@@ -270,7 +270,8 @@ $("repeat").onclick = async () => {
       const reading = one.read(finished.measurement);
       runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
       report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
-      $("summary").textContent = JSON.stringify(report.summary, null, 2);
+      // 화면에는 진행만 보인다. 부위별 수치와 판정은 동의한 뒤 결과 복사로만 나간다(#36 리뷰)
+      $("summary").textContent = `끝난 촬영 ${runs.length}번, 실패 ${attempts.filter((a) => a.outcome === "failed" || a.outcome === "error").length}번. 자세한 결과는 끝난 뒤 동의하고 "결과 복사"로 보냅니다`;
       // 복사는 연속 촬영이 끝난 뒤(finally)에만 켠다: 도중에 복사하면 뒤의 실패와 다시 찍기가 빠진다(#36 리뷰). 멈춤을 누르면 그때까지 것을 복사할 수 있다
     }
   } catch (error) {
