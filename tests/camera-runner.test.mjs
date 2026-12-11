@@ -331,9 +331,9 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   const frontTries = attemptSummary([{ outcome: "done", seconds: 6 }, { outcome: "failed", reason: "none", seconds: 20 }, { outcome: "done", seconds: 6 }, { outcome: "done", seconds: 6 }]);
   assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { none: 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
   const rows = [
-    rowOf({ who: "A", summary: turn }, "a-turn"), rowOf({ who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
-    rowOf({ who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
-    rowOf({ who: "C", summary: turn }, "c1"), rowOf({ who: "C", summary: turn }, "c2"), rowOf({ who: "C", mode: "front", summary: front }, "c3"), // 같은 방식이 두 번
+    rowOf({ study: "T", who: "A", summary: turn }, "a-turn"), rowOf({ study: "T", who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
+    rowOf({ study: "T", who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
+    rowOf({ study: "T", who: "C", summary: turn }, "c1"), rowOf({ study: "T", who: "C", summary: turn }, "c2"), rowOf({ study: "T", who: "C", mode: "front", summary: front }, "c3"), // 같은 방식이 두 번
     rowOf({ summary: turn }, "nobody"),
   ];
   const { modes, metrics, parts, perPerson, oneSided, unpaired, duplicate, noWho } = compare(rows);
@@ -345,14 +345,14 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "실패 포함 시간은 두 방식 모두 시도 기록이 있어야 견준다");
   assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 0]);
   assert.deepEqual(perPerson, [{ who: "A", order: null, commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
-  assert.deepEqual(unpaired, [{ who: "B", has: "front" }]);
-  assert.deepEqual(duplicate, [{ who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
+  assert.deepEqual(unpaired, [{ study: "T", who: "B", has: "front" }]);
+  assert.deepEqual(duplicate, [{ study: "T", who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
   assert.deepEqual(noWho, ["nobody"]);
   assert.deepEqual(parts.find((p) => p.id === "eyeSize"), { id: "eyeSize", people: 1, turn: 1, front: 0.5, diff: -0.5 });
 });
 
 test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 때만 견주고, 없는 값의 차이는 null로 둔다", () => {
-  const row = (who, mode, byPart, spread, seconds) => rowOf({ who, mode, summary: { runs: 5, spread: { mean: spread, byPart, zs: Object.fromEntries(Object.entries(byPart).filter(([, s]) => Number.isFinite(s)).map(([k, s]) => [k, [0, s * Math.SQRT2]])) }, meanSeconds: seconds } }, `${who}-${mode}`);
+  const row = (who, mode, byPart, spread, seconds) => rowOf({ study: "T", who, mode, summary: { runs: 5, spread: { mean: spread, byPart, zs: Object.fromEntries(Object.entries(byPart).filter(([, s]) => Number.isFinite(s)).map(([k, s]) => [k, [0, s * Math.SQRT2]])) }, meanSeconds: seconds } }, `${who}-${mode}`);
   const { parts, perPerson } = compare([
     row("A", "turn", { noseWidth: 0.4 }, 0.4, 10), row("A", "front", { noseWidth: 0.2, eyeSize: 0.1 }, 0.15, 8),
     row("B", "turn", { eyeSize: 0.9 }, 0.9, null), row("B", "front", { noseWidth: 0.3 }, null, 7),
@@ -363,7 +363,7 @@ test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 �
 });
 
 test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값이 있는 참가자만 쓰고, 끝난 촬영이 없는 실패 기록도 센다", () => {
-  const row = (who, mode, spread, extra = {}) => rowOf({ who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: spread === null ? {} : { noseWidth: spread }, zs: spread === null ? {} : { noseWidth: [0, spread * Math.SQRT2] } } } }, `${who}-${mode}`);
+  const row = (who, mode, spread, extra = {}) => rowOf({ study: "T", who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: spread === null ? {} : { noseWidth: spread }, zs: spread === null ? {} : { noseWidth: [0, spread * Math.SQRT2] } } } }, `${who}-${mode}`);
   const failedOnly = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 30 }, { outcome: "failed", reason: "dark", seconds: 30 }]);
   const turnTries = attemptSummary([1, 2, 3, 4, 5].map(() => ({ outcome: "done", seconds: 10 })));
   const { modes, metrics } = compare([
@@ -388,14 +388,14 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const bTurn = summarize([run({ noseWidth: "high" }), run({ noseWidth: "low" })]);
   const bFront = summarize([]);
   const { metrics } = compare([
-    rowOf({ who: "A", summary: aTurn }), rowOf({ who: "A", mode: "front", summary: aFront }),
-    rowOf({ who: "B", summary: bTurn }), rowOf({ who: "B", mode: "front", summary: bFront }),
+    rowOf({ study: "T", who: "A", summary: aTurn }), rowOf({ study: "T", who: "A", mode: "front", summary: aFront }),
+    rowOf({ study: "T", who: "B", summary: bTurn }), rowOf({ study: "T", who: "B", mode: "front", summary: bFront }),
   ]);
   assert.deepEqual(metrics.opposite, { pairs: 1, commonParts: 1, judgements: 2, turn: 1, front: 1, parts: { turn: ["eyeSize"], front: ["eyeSize"] } });
   // 판정 횟수를 맞춘다: 돌리기는 5번째에서야 low가 나왔고 정면만은 2번만 잼 → 앞 2번끼리 견주면 둘 다 반전 없음
   const cTurn = summarize(["high", "high", "high", "high", "low"].map((d) => run({ eyeSize: d })));
   const cFront = summarize(["high", "high"].map((d) => run({ eyeSize: d })));
-  const c = compare([rowOf({ who: "C", summary: cTurn }), rowOf({ who: "C", mode: "front", summary: cFront })]).metrics.opposite;
+  const c = compare([rowOf({ study: "T", who: "C", summary: cTurn }), rowOf({ study: "T", who: "C", mode: "front", summary: cFront })]).metrics.opposite;
   assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
   assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { "error:TypeError": 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 1, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
@@ -405,7 +405,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   assert.deepEqual([first.connectWaitSeconds, first.totalSeconds, first.secondsPerDone], [5.2, 16, 8], "카메라 권한 대기는 따로 두고 소요 시간에 넣지 않는다");
   // 끝난 종류를 방식별로 센다: 목표를 다 채운 것과 시간 제한으로 모은 데까지 쓴 것을 가른다
   const ends = (outs) => attemptSummary(outs.map((outcome) => ({ outcome, seconds: 5 })));
-  const g = compare([rowOf({ who: "G", attempts: ends(["done", "done"]), summary: summarize([]) }), rowOf({ who: "G", mode: "front", attempts: ends(["time", "time"]), summary: summarize([]) })]);
+  const g = compare([rowOf({ study: "T", who: "G", attempts: ends(["done", "done"]), summary: summarize([]) }), rowOf({ study: "T", who: "G", mode: "front", attempts: ends(["time", "time"]), summary: summarize([]) })]);
   // 목표 달성: done이어도 구역 목표를 못 채웠을 수 있다(방향 대기 한도)
   const zones = { front: { frames: 15 }, left: { frames: 10 }, right: { frames: 10 } };
   assert.equal(zonesFilled({ zones: { front: 40, left: 0, right: 0 } }, zones), false);
@@ -423,45 +423,45 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   assert.deepEqual([wait.retryWaitSeconds, wait.totalSeconds, wait.secondsPerDone], [3, 23, 23]);
   // 실패율의 분모는 끝남 + 실패(성공 4, 실패 1, 권한 거부 1 → 20%)
   const rate = attemptSummary([...[1, 2, 3, 4].map(() => ({ outcome: "done", seconds: 5, connected: true })), { outcome: "failed", reason: "none", seconds: 5, connected: true }, { outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
-  const rr = compare([rowOf({ who: "K", attempts: rate, summary: summarize([]) }), rowOf({ who: "K", mode: "front", attempts: rate, summary: summarize([]) })]);
+  const rr = compare([rowOf({ study: "T", who: "K", attempts: rate, summary: summarize([]) }), rowOf({ study: "T", who: "K", mode: "front", attempts: rate, summary: summarize([]) })]);
   assert.deepEqual([rr.modes.turn.tried, rr.modes.turn.failRate], [6, 20]);
   // 리뷰의 예: A는 두 방식 모두 0%, B는 모두 50%. 시도 횟수가 달라도 참가자 평균은 두 방식 모두 25%
   const triesOf = (d, f) => attemptSummary([...Array(d)].map(() => ({ outcome: "done", seconds: 5, connected: true, started: true })).concat([...Array(f)].map(() => ({ outcome: "failed", reason: "none", seconds: 5, connected: true, started: true }))));
-  const fw = compare([rowOf({ who: "A", attempts: triesOf(5, 0), summary: summarize([]) }), rowOf({ who: "A", mode: "front", attempts: triesOf(2, 0), summary: summarize([]) }), rowOf({ who: "B", attempts: triesOf(1, 1), summary: summarize([]) }), rowOf({ who: "B", mode: "front", attempts: triesOf(3, 3), summary: summarize([]) })]);
+  const fw = compare([rowOf({ study: "T", who: "A", attempts: triesOf(5, 0), summary: summarize([]) }), rowOf({ study: "T", who: "A", mode: "front", attempts: triesOf(2, 0), summary: summarize([]) }), rowOf({ study: "T", who: "B", attempts: triesOf(1, 1), summary: summarize([]) }), rowOf({ study: "T", who: "B", mode: "front", attempts: triesOf(3, 3), summary: summarize([]) })]);
   assert.deepEqual([fw.modes.turn.failRate, fw.modes.front.failRate, fw.modes.turn.failRatePooled, fw.modes.front.failRatePooled], [25, 25, 14.3, 37.5]);
   // 시도 기준 목표 달성률: 정면이 모두 실패해도 빠지지 않는다(정면 5번 실패, 고개 돌리기 5번 모두 채움)
   const ok5 = attemptSummary([...Array(5)].map(() => ({ outcome: "done", filled: true, seconds: 5, connected: true, started: true })));
   const bad5 = attemptSummary([...Array(5)].map(() => ({ outcome: "failed", reason: "none", seconds: 5, connected: true, started: true })));
-  const ft = compare([rowOf({ who: "P", attempts: ok5, summary: summarize([]) }), rowOf({ who: "P", mode: "front", attempts: bad5, summary: summarize([]) })]);
+  const ft = compare([rowOf({ study: "T", who: "P", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "P", mode: "front", attempts: bad5, summary: summarize([]) })]);
   assert.deepEqual([ft.modes.turn.filledPerTry, ft.modes.front.filledPerTry, ft.modes.turn.filledPerTryOf], [100, 0, 1]);
   // 한 방식이 모두 실패해도 다른 방식의 끝난 종류와 목표 달성 건수는 든다(모두 실패한 쪽은 0건, 달성률은 null)
   assert.deepEqual([ft.modes.turn.endings.done, ft.modes.turn.endingsOf, ft.modes.turn.filled, ft.modes.turn.filledOf, ft.modes.turn.filledRate], [5, 5, 5, 5, 100]);
   assert.deepEqual([ft.modes.front.endingsOf, ft.modes.front.filled, ft.modes.front.filledOf, ft.modes.front.filledRate], [0, 0, 0, null]);
   // 실험 기호: 같은 참가자 기호라도 다른 실험이면 짝짓지 않는다
   assert.deepEqual([checkStudy(" r1 ").value, checkStudy("").value, checkStudy("리허설").ok], ["R1", null, false]);
-  const st = compare([rowOf({ study: "R1", who: "A", summary: summarize([]) }, "r1a-turn"), rowOf({ study: "R2", who: "A", mode: "front", summary: summarize([]) }, "r2a-front"), rowOf({ study: "R2", who: "A", summary: summarize([]) }, "r2a-turn"), rowOf({ who: "Q", summary: summarize([]) }, "old")]);
-  assert.deepEqual(st.unpaired.map((u) => u.who).sort(), ["Q", "R1:A"]);
-  assert.deepEqual(st.noStudy, ["old"]);
+  const st = compare([rowOf({ study: "R1", who: "A", summary: summarize([]) }, "r1a-turn"), rowOf({ study: "R2", who: "A", mode: "front", summary: summarize([]) }, "r2a-front"), rowOf({ study: "R2", who: "A", summary: summarize([]) }, "r2a-turn"), rowOf({ who: "Q", summary: summarize([]) }, "old"), rowOf({ who: "Q", mode: "front", summary: summarize([]) }, "old2")]);
+  assert.deepEqual(st.unpaired.map((u) => `${u.study}:${u.who}`), ["R1:A"]);
+  assert.deepEqual(st.noStudy, ["old", "old2"], "실험 기호가 없으면 짝짓지 않는다");
   assert.equal(st.perPerson.length, 1);
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
-  const dd = compare([rowOf({ who: "L", attempts: rate, summary: summarize([]) }), rowOf({ who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
+  const dd = compare([rowOf({ study: "T", who: "L", attempts: rate, summary: summarize([]) }), rowOf({ study: "T", who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");
   assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
   // 권한 거부로 끝난 촬영이 0인 쪽이 있으면 목표 달성과 끝난 종류에서도 뺀다
   const deniedF = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false, filled: null }]);
-  const ee = compare([rowOf({ who: "M", attempts: h, summary: summarize([]) }), rowOf({ who: "M", mode: "front", attempts: deniedF, summary: summarize([]) })]);
+  const ee = compare([rowOf({ study: "T", who: "M", attempts: h, summary: summarize([]) }), rowOf({ study: "T", who: "M", mode: "front", attempts: deniedF, summary: summarize([]) })]);
   assert.deepEqual([ee.modes.turn.filledOf, ee.modes.turn.endingsOf, ee.modes.turn.endings.done], [0, 0, 0]);
   // 잘못된 mode(상속 속성 이름 등)는 멈추지 않고 경로와 함께 따로 낸다
-  const bm = compare([rowOf({ who: "N", mode: "constructor", summary: summarize([]) }, "n.json"), rowOf({ who: "N", summary: summarize([]) }, "n2.json")]);
+  const bm = compare([rowOf({ study: "T", who: "N", mode: "constructor", summary: summarize([]) }, "n.json"), rowOf({ study: "T", who: "N", summary: summarize([]) }, "n2.json")]);
   assert.deepEqual(bm.badMode, [{ file: "n.json", mode: "constructor" }]);
-  assert.deepEqual(bm.unpaired, [{ who: "N", has: "turn" }]);
-  const hh = compare([rowOf({ who: "H", attempts: h, summary: summarize([]) }), rowOf({ who: "H", mode: "front", attempts: attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]), summary: summarize([]) })]);
+  assert.deepEqual(bm.unpaired, [{ study: "T", who: "N", has: "turn" }]);
+  const hh = compare([rowOf({ study: "T", who: "H", attempts: h, summary: summarize([]) }), rowOf({ study: "T", who: "H", mode: "front", attempts: attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([hh.modes.turn.filled, hh.modes.turn.filledOf, hh.modes.front.filled, hh.modes.front.filledOf], [1, 2, 1, 1]);
   assert.deepEqual([hh.modes.turn.filledRate, hh.modes.front.filledRate, hh.modes.turn.endings.done], [50, 100, 2], "끝난 종류 done은 2지만 구역 목표 달성은 50%");
-  const ii = compare([rowOf({ who: "I", attempts: h, summary: summarize([]) }), rowOf({ who: "I", mode: "front", attempts: attemptSummary([{ outcome: "done", seconds: 5 }]), summary: summarize([]) })]);
+  const ii = compare([rowOf({ study: "T", who: "I", attempts: h, summary: summarize([]) }), rowOf({ study: "T", who: "I", mode: "front", attempts: attemptSummary([{ outcome: "done", seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([ii.modes.turn.filled, ii.modes.turn.filledOf], [0, 0], "한쪽에만 filled가 있으면 목표 달성 비교에서 뺀다");
   const noEnd = { ...attemptSummary([{ outcome: "done", seconds: 5 }]) }; delete noEnd.endings;
-  const jj = compare([rowOf({ who: "J", attempts: h, summary: summarize([]) }), rowOf({ who: "J", mode: "front", attempts: noEnd, summary: summarize([]) })]);
+  const jj = compare([rowOf({ study: "T", who: "J", attempts: h, summary: summarize([]) }), rowOf({ study: "T", who: "J", mode: "front", attempts: noEnd, summary: summarize([]) })]);
   assert.deepEqual([jj.modes.turn.endings, jj.modes.turn.endingsOf], [{ done: 0, time: 0, cut: 0 }, 0], "한쪽에만 끝난 종류가 있으면 빼고, 든 촬영 수를 낸다");
   assert.equal(g.modes.front.endingsOf, 2);
   assert.deepEqual([g.modes.turn.endings, g.modes.front.endings], [{ done: 2, time: 0, cut: 0 }, { done: 0, time: 2, cut: 0 }]);
@@ -470,28 +470,28 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
 test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 방식을 시작 시각으로 센다", () => {
   const s = summarize([]);
   const { orders, perPerson, single, unpaired } = compare([
-    rowOf({ kind: "repeat", startedAt: "2026-12-11T10:00:00Z", who: "A", summary: s }, "a-turn"),
-    rowOf({ kind: "repeat", startedAt: "2026-12-11T09:00:00Z", who: "A", mode: "front", summary: s }, "a-front"),
-    rowOf({ kind: "repeat", startedAt: "2026-12-11T11:00:00Z", who: "B", summary: s }, "b-turn"),
-    rowOf({ kind: "single", who: "B", mode: "front", summary: s }, "b-front-once"),
+    rowOf({ kind: "repeat", startedAt: "2026-12-11T10:00:00Z", study: "T", who: "A", summary: s }, "a-turn"),
+    rowOf({ kind: "repeat", startedAt: "2026-12-11T09:00:00Z", study: "T", who: "A", mode: "front", summary: s }, "a-front"),
+    rowOf({ kind: "repeat", startedAt: "2026-12-11T11:00:00Z", study: "T", who: "B", summary: s }, "b-turn"),
+    rowOf({ kind: "single", study: "T", who: "B", mode: "front", summary: s }, "b-front-once"),
   ]);
   assert.deepEqual(single, ["b-front-once"]);
-  assert.deepEqual(unpaired, [{ who: "B", has: "turn" }], "한 번 찍기로는 짝을 채우지 않는다");
+  assert.deepEqual(unpaired, [{ study: "T", who: "B", has: "turn" }], "한 번 찍기로는 짝을 채우지 않는다");
   assert.equal(perPerson[0].order, "front-first");
   assert.deepEqual(orders, { frontFirst: 1, turnFirst: 0, unknown: 0 });
-  const old = compare([rowOf({ startedAt: 52345.6, who: "C", summary: s }), rowOf({ startedAt: "2026-12-11T09:00:00Z", who: "C", mode: "front", summary: s })]);
+  const old = compare([rowOf({ startedAt: 52345.6, study: "T", who: "C", summary: s }), rowOf({ startedAt: "2026-12-11T09:00:00Z", study: "T", who: "C", mode: "front", summary: s })]);
   assert.equal(rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }, { outcome: "failed", seconds: 3 }, { outcome: "done", seconds: 11 }] }).secondsDone, 10, "끝난 촬영의 시간은 연결 뒤부터 잰 tries로");
-  const mixed = compare([rowOf({ who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] })]);
+  const mixed = compare([rowOf({ study: "T", who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ study: "T", who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] })]);
   assert.deepEqual(mixed.metrics.secondsDone, { connect: { pairs: 0, turn: null, front: null }, firstFrame: { pairs: 0, turn: null, front: null } }, "시간을 잰 시작점이 다르면 견주지 않는다");
   // 흔들림도 같은 횟수로: 돌리기는 5번째에서만 튐, 정면만은 2번 → 앞 2번끼리 견주면 둘 다 0
   const zRun = (z) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds: 5, headline: "가", evidence: [], names: {}, parts: { eyeSize: { dir: "high", z } } });
-  const e = compare([rowOf({ who: "E", summary: summarize([1, 1, 1, 1, 3].map(zRun)) }), rowOf({ who: "E", mode: "front", summary: summarize([1, 1].map(zRun)) })]);
+  const e = compare([rowOf({ study: "T", who: "E", summary: summarize([1, 1, 1, 1, 3].map(zRun)) }), rowOf({ study: "T", who: "E", mode: "front", summary: summarize([1, 1].map(zRun)) })]);
   assert.deepEqual([e.metrics.spread.turn, e.metrics.spread.front, e.parts[0].turn], [0, 0, 0], "흔들림은 적은 쪽 횟수로 맞춘다");
   assert.equal(old.perPerson[0].order, null, "날짜가 아닌 시작 시각(고치기 전 결과)으로 순서를 정하지 않는다");
 });
 
 test("front-vs-turn: 일치율은 두 방식의 같은 촬영 횟수로 맞추고, 멈춘 시도는 따로 센다", () => {
-  const rep = (who, mode, heads, attempts) => rowOf({ kind: "repeat", who, mode, attempts, summary: summarize([]), runs: heads.map((h) => ({ headline: h, evidence: [h] })) });
+  const rep = (who, mode, heads, attempts) => rowOf({ kind: "repeat", study: "T", who, mode, attempts, summary: summarize([]), runs: heads.map((h) => ({ headline: h, evidence: [h] })) });
   const a5 = attemptSummary([...[1, 2, 3, 4, 5].map(() => ({ outcome: "done", seconds: 6 })), ...[1, 2, 3].map(() => ({ outcome: "stopped", seconds: 4 }))]);
   const a2 = attemptSummary([1, 2].map(() => ({ outcome: "done", seconds: 6 })));
   // 돌리기는 앞 2번이 같고 뒤에서 갈림, 정면만은 2번만 찍음: 앞 2번끼리 견주면 둘 다 100

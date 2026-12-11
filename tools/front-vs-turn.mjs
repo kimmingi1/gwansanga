@@ -72,24 +72,25 @@ export function pairUp(rows) {
   const byWho = new Map();
   const noWho = [];
   const single = [];
-  const noStudy = []; // 실험 기호가 없는 파일(옛 결과). 참가자 기호만으로 짝짓는다: 리허설마다 기호를 다시 쓰면 섞일 수 있다
+  const noStudy = []; // 실험 기호가 없는 파일. 짝짓지 않는다: 리허설마다 참가자 기호를 다시 쓰면 다른 사람과 섞일 수 있다(#36 리뷰)
   const badMode = []; // mode가 "turn"도 "front"도 아닌 파일(경로와 값)
   for (const r of rows) {
     if (r.kind === "single") { single.push(r.file); continue; }
     if (!r.who) { noWho.push(r.file); continue; }
     if (r.mode !== "turn" && r.mode !== "front") { badMode.push({ file: r.file, mode: String(r.mode) }); continue; }
-    if (!r.study) noStudy.push(r.file);
-    const key = r.study ? `${r.study}:${r.who}` : r.who;
-    if (!byWho.has(key)) byWho.set(key, { turn: [], front: [] });
+    if (!r.study) { noStudy.push(r.file); continue; }
+    const key = `${r.study}:${r.who}`;
+    if (!byWho.has(key)) byWho.set(key, { study: r.study, who: r.who, turn: [], front: [] });
     byWho.get(key)[r.mode].push(r);
   }
   const pairs = [];
   const unpaired = [];
   const duplicate = [];
-  for (const [who, { turn, front }] of byWho) {
-    if (turn.length > 1 || front.length > 1) { duplicate.push({ who, turn: turn.map((r) => r.file), front: front.map((r) => r.file) }); continue; }
-    if (turn.length === 1 && front.length === 1) pairs.push({ who, turn: turn[0], front: front[0] });
-    else unpaired.push({ who, has: turn.length ? "turn" : "front" });
+  // who는 참가자 기호 그대로, study는 실험 기호(짝은 둘을 함께 본다)
+  for (const { study, who, turn, front } of byWho.values()) {
+    if (turn.length > 1 || front.length > 1) { duplicate.push({ study, who, turn: turn.map((r) => r.file), front: front.map((r) => r.file) }); continue; }
+    if (turn.length === 1 && front.length === 1) pairs.push({ study, who, turn: turn[0], front: front[0] });
+    else unpaired.push({ study, who, has: turn.length ? "turn" : "front" });
   }
   return { pairs, unpaired, duplicate, noWho, single, badMode, noStudy };
 }
