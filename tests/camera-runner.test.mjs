@@ -552,6 +552,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const ok2 = attemptSummary([{ outcome: "done", seconds: 1 }, { outcome: "done", seconds: 1 }]);
   const ln = readRows(["sum5", "done5", "match"], (f) => JSON.stringify({ study: "T", who: "A", runs: run2, summary: { runs: f === "sum5" ? 5 : 2 }, attempts: f === "done5" ? attemptSummary([...Array(5)].map(() => ({ outcome: "done", seconds: 1 }))) : ok2 }));
   assert.deepEqual([ln.rows.map((r) => r.file), ln.unreadable.map((u) => u.file)], [["match"], ["sum5", "done5"]]);
+  // attempts가 없어도 tries의 끝난 시도 수와 촬영 목록 길이를 맞춘다
+  const lt = readRows(["short", "fit"], (f) => JSON.stringify({ study: "T", who: "A", runs: run2, summary: {}, tries: f === "short" ? [{ outcome: "done", seconds: 1 }] : [{ outcome: "done", seconds: 1 }, { outcome: "done", seconds: 1 }] }));
+  assert.deepEqual([lt.rows.map((r) => r.file), lt.unreadable.map((u) => u.file)], [["fit"], ["short"]]);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));

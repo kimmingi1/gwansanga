@@ -182,6 +182,11 @@ function checkNumbers(report) {
     const n = report.runs.length;
     if (report.summary?.runs != null && report.summary.runs !== n) throw new Error(`summary.runs(${report.summary.runs})가 runs 목록 길이(${n})와 다름`);
     if (report.attempts?.done != null && report.attempts.done !== n) throw new Error(`attempts.done(${report.attempts.done})이 runs 목록 길이(${n})와 다름`);
+    // attempts가 없어도 tries가 있으면 그 끝난 시도 수가 목록 길이와 같아야 한다(#36 리뷰)
+    if (Array.isArray(report.tries)) {
+      const doneTries = report.tries.filter((t) => t && ["done", "time", "cut"].includes(t.outcome)).length;
+      if (doneTries !== n) throw new Error(`tries의 끝난 시도 수(${doneTries})가 runs 목록 길이(${n})와 다름`);
+    }
   }
   // 촬영마다 첫 문장(글자)과 근거 부위(글자 목록)가 있어야 일치율을 낸다: 빠지면 undefined끼리 같다고 셈해 일치율이 부풀므로(#36 리뷰)
   (report.runs ?? []).forEach((r, i) => {
