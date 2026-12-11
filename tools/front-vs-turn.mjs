@@ -115,6 +115,8 @@ export function compare(rows) {
       // 두 방식 모두 filled 기록이 있는 참가자만(같은 사람 집합)
       filled: filledPairs.reduce((a, p) => a + p[mode].filled, 0),
       filledOf: filledPairs.reduce((a, p) => a + p[mode].done, 0),
+      // 실패율: 실제로 끝났거나(done) 실패한(failed) 촬영만을 분모로(연결 실패와 멈춤은 뺀다). tried는 전체 시도 수로 그대로
+      failRate: (() => { const d = both.reduce((x, r) => x + (r.done ?? 0) + r.failed, 0); return d ? round((100 * both.reduce((x, r) => x + r.failed, 0)) / d, 1) : null; })(),
       // 카메라 연결 실패(권한 거부 등)는 방식의 실패율에 넣지 않고 따로
       connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
