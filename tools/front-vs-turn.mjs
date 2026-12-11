@@ -36,7 +36,9 @@ export function rowOf(report, file = "") {
     // 연속 촬영을 시작한 시각(ISO 문자열). 고치기 전 결과에는 페이지 기준 경과 시간(숫자)이 들어간 것이 있어, 날짜가 아니면 버린다
     startedAt: typeof report.startedAt === "string" && Number.isFinite(Date.parse(report.startedAt)) ? report.startedAt : null,
     mode: report.mode ?? "turn",
-    runs: s.runs ?? 0,
+    // 요약을 만들지 못한 부분 결과(partial)는 summary.runs가 없다: 촬영 목록의 길이로
+    runs: s.runs ?? (Array.isArray(report.runs) ? report.runs.length : 0),
+    partial: report.partial ?? null,
     headlineSame: s.headline?.sameRate ?? null,
     evidenceSame: s.evidence?.sameRate ?? null,
     // 끝난 촬영마다의 첫 문장과 근거(찍은 차례대로). 두 방식의 일치율을 같은 횟수로 맞춰 다시 낼 때 쓴다

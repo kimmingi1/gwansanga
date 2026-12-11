@@ -465,6 +465,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다
   const same = compare([rowOf({ study: "T", who: "V", startedAt: "2026-12-11T09:00:00Z", summary: summarize([]) }), rowOf({ study: "T", who: "V", mode: "front", startedAt: "2026-12-11T09:00:00Z", summary: summarize([]) })]);
   assert.deepEqual(same.orders, { frontFirst: 0, turnFirst: 0, unknown: 1 });
+  // 요약을 못 만든 부분 결과는 촬영 목록 길이로 완료 수를 센다
+  const part = rowOf({ study: "T", who: "W", partial: "요약을 만들지 못함(TypeError)", runs: [{ headline: "가" }, { headline: "나" }] });
+  assert.deepEqual([part.runs, part.partial], [2, "요약을 만들지 못함(TypeError)"]);
   assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
   // 권한 거부로 끝난 촬영이 0인 쪽이 있으면 목표 달성과 끝난 종류에서도 뺀다
   const deniedF = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false, filled: null }]);
