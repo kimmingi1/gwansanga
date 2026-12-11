@@ -148,7 +148,7 @@ export function compare(rows) {
     };
   }
   const oneSided = pairs.filter((p) => p.turn.attempts !== p.front.attempts)
-    .map((p) => { const r = p.turn.attempts ? p.turn : p.front; return { who: p.who, mode: r.mode, tried: r.tried, failed: r.failed, reasons: r.reasons }; });
+    .map((p) => { const r = p.turn.attempts ? p.turn : p.front; return { study: p.study, who: p.who, mode: r.mode, tried: r.tried, failed: r.failed, reasons: r.reasons }; });
   // 흔들림은 참가자마다 두 방식 모두에서 잰 부위만으로 평균 낸다(한쪽에만 있는 부위가 그 방식을 안정적으로 보이게 하지 않게).
   // 공통 부위가 없으면 그 참가자의 흔들림은 null
   // 부위마다 두 방식의 측정 횟수 중 적은 쪽(앞에서부터)으로 맞춰 표준편차를 다시 낸다(뒤 촬영에서만 튄 값이 그 방식에만 들지 않게).
@@ -222,8 +222,8 @@ export function compare(rows) {
     // 두 방식 모두 카메라가 연결돼 실제로 찍은(끝남이나 실패) 참가자만: 한쪽에서 권한을 거부한 사람의 0초가 그 방식을 짧아 보이게 하지 않게
     attemptTime: {
       pairs: shotPairs.length,
-      turn: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.turn.done, 0), zeroDone: shotPairs.filter((p) => p.turn.done === 0).map((p) => p.who) },
-      front: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.front.done, 0), zeroDone: shotPairs.filter((p) => p.front.done === 0).map((p) => p.who) },
+      turn: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.turn.done, 0), zeroDone: shotPairs.filter((p) => p.turn.done === 0).map((p) => ({ study: p.study, who: p.who })) },
+      front: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.front.done, 0), zeroDone: shotPairs.filter((p) => p.front.done === 0).map((p) => ({ study: p.study, who: p.who })) },
     },
     opposite,
   };
@@ -243,7 +243,7 @@ export function compare(rows) {
     const s = shared.get(p);
     // 어느 방식을 먼저 찍었나(시작 시각으로). 시각이 없으면 null
     const order = p.turn.startedAt && p.front.startedAt ? (Date.parse(p.front.startedAt) < Date.parse(p.turn.startedAt) ? "front-first" : "turn-first") : null;
-    return { who: p.who, order, commonParts: s.parts, spreadDiff: diffOf(s.turn, s.front), secondsDiff: diffOf(p.turn.secondsWithFailures, p.front.secondsWithFailures, 1) };
+    return { study: p.study, who: p.who, order, commonParts: s.parts, spreadDiff: diffOf(s.turn, s.front), secondsDiff: diffOf(p.turn.secondsWithFailures, p.front.secondsWithFailures, 1) };
   });
   // 먼저 찍은 방식별 사람 수: 한쪽으로 쏠리면 익숙함이 방식의 효과처럼 섞인다
   const orders = { frontFirst: perPerson.filter((x) => x.order === "front-first").length, turnFirst: perPerson.filter((x) => x.order === "turn-first").length, unknown: perPerson.filter((x) => !x.order).length };

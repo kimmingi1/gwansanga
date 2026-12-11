@@ -340,11 +340,11 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.equal(modes.turn.people, 1);
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.5, front: 0.25 });
   assert.equal(modes.front.failed, 0, "돌리기 쪽에 시도 기록이 없으므로 실패 비교에 넣지 않는다");
-  assert.deepEqual(oneSided, [{ who: "A", mode: "front", tried: 4, failed: 1, reasons: { none: 1 } }], "한쪽에만 있는 실패는 따로 알린다");
+  assert.deepEqual(oneSided, [{ study: "T", who: "A", mode: "front", tried: 4, failed: 1, reasons: { none: 1 } }], "한쪽에만 있는 실패는 따로 알린다");
   assert.deepEqual(metrics.secondsDone, { connect: { pairs: 0, turn: null, front: null }, firstFrame: { pairs: 1, turn: 12, front: 6 } });
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "실패 포함 시간은 두 방식 모두 시도 기록이 있어야 견준다");
   assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 0]);
-  assert.deepEqual(perPerson, [{ who: "A", order: null, commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
+  assert.deepEqual(perPerson, [{ study: "T", who: "A", order: null, commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
   assert.deepEqual(unpaired, [{ study: "T", who: "B", has: "front" }]);
   assert.deepEqual(duplicate, [{ study: "T", who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
   assert.deepEqual(noWho, ["nobody"]);
@@ -358,7 +358,7 @@ test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 �
     row("B", "turn", { eyeSize: 0.9 }, 0.9, null), row("B", "front", { noseWidth: 0.3 }, null, 7),
   ]);
   assert.deepEqual(parts, [{ id: "noseWidth", people: 1, turn: 0.4, front: 0.2, diff: -0.2 }], "A의 정면 눈과 B의 돌리기 눈은 견주지 않는다");
-  assert.deepEqual(perPerson, [{ who: "A", order: null, commonParts: 1, spreadDiff: -0.2, secondsDiff: null }, { who: "B", order: null, commonParts: 0, spreadDiff: null, secondsDiff: null }],
+  assert.deepEqual(perPerson, [{ study: "T", who: "A", order: null, commonParts: 1, spreadDiff: -0.2, secondsDiff: null }, { study: "T", who: "B", order: null, commonParts: 0, spreadDiff: null, secondsDiff: null }],
     "흔들림은 공통 부위(A는 코)만으로, 공통 부위가 없으면(B) null");
 });
 
@@ -375,7 +375,7 @@ test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값�
   assert.deepEqual(modes.front.reasons, { dark: 2 });
   assert.deepEqual([modes.front.withAttempts, modes.front.tried, modes.turn.tried, modes.turn.failed], [1, 2, 5, 0], "두 방식 모두 시도 기록이 있는 참가자(B)만 센다");
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "B의 정면만은 끝난 촬영이 없어 실패 포함 시간이 없다");
-  assert.deepEqual(metrics.attemptTime, { pairs: 1, turn: { totalSeconds: 50, done: 5, zeroDone: [] }, front: { totalSeconds: failedOnly.totalSeconds, done: 0, zeroDone: ["B"] } }, "끝난 것이 0건이어도 쓴 시간은 드러난다");
+  assert.deepEqual(metrics.attemptTime, { pairs: 1, turn: { totalSeconds: 50, done: 5, zeroDone: [] }, front: { totalSeconds: failedOnly.totalSeconds, done: 0, zeroDone: [{ study: "T", who: "B" }] } }, "끝난 것이 0건이어도 쓴 시간은 드러난다");
 });
 
 test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 잰 공통 부위만 세고, 오류로 끝난 시도도 실패로 센다", () => {
@@ -442,7 +442,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const st = compare([rowOf({ study: "R1", who: "A", summary: summarize([]) }, "r1a-turn"), rowOf({ study: "R2", who: "A", mode: "front", summary: summarize([]) }, "r2a-front"), rowOf({ study: "R2", who: "A", summary: summarize([]) }, "r2a-turn"), rowOf({ who: "Q", summary: summarize([]) }, "old"), rowOf({ who: "Q", mode: "front", summary: summarize([]) }, "old2")]);
   assert.deepEqual(st.unpaired.map((u) => `${u.study}:${u.who}`), ["R1:A"]);
   assert.deepEqual(st.noStudy, ["old", "old2"], "실험 기호가 없으면 짝짓지 않는다");
-  assert.equal(st.perPerson.length, 1);
+  assert.deepEqual(st.perPerson.map((p) => [p.study, p.who]), [["R2", "A"]], "참가자별 결과에도 실험 기호를 남긴다");
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const dd = compare([rowOf({ study: "T", who: "L", attempts: rate, summary: summarize([]) }), rowOf({ study: "T", who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");
