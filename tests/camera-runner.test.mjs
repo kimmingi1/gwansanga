@@ -453,6 +453,8 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const qq = compare([rowOf({ study: "T", who: "Q", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "Q", mode: "front", attempts: quit, summary: summarize([]) })]);
   assert.deepEqual(qq.excluded, [{ study: "T", who: "Q", turn: { done: 5, failed: 0, stopped: 0, stoppedAfterStart: 0, stoppedUnknown: 0, connectFailed: 0 }, front: { done: 0, failed: 0, stopped: 2, stoppedAfterStart: 1, stoppedUnknown: 0, connectFailed: 0 } }]);
   assert.equal(qq.modes.front.stoppedAfterStart, 1);
+  // 찍다가 포기도 분모에 넣은 완료율: 고개 돌리기 5번 완료 100%, 정면은 재생 뒤 멈춤 1번뿐이라 0%
+  assert.deepEqual([qq.modes.turn.donePerStart, qq.modes.front.donePerStart, qq.modes.front.donePerStartOf], [100, 0, 1]);
   // started 기록이 없는 옛 결과의 멈춤은 재생 여부를 모름으로 따로
   const oldStop = attemptSummary([{ outcome: "stopped", seconds: 3 }, { outcome: "done", seconds: 5 }]);
   const os = compare([rowOf({ study: "T", who: "U", attempts: oldStop, summary: summarize([]) }), rowOf({ study: "T", who: "U", mode: "front", attempts: quit, summary: summarize([]) })]);

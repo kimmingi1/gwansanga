@@ -111,6 +111,9 @@ export function compare(rows) {
   // 찍다가 포기(stoppedAfterStart)가 잦은 방식이 완료한 사람 위주로만 남지 않게 따로 보인다
   const side = (r) => ({ done: r.done, failed: r.failed, stopped: r.stopped, stoppedAfterStart: r.stoppedAfterStart, stoppedUnknown: r.stoppedUnknown, connectFailed: r.connectFailed });
   const excluded = logged.filter((p) => !shotPairs.includes(p)).map((p) => ({ study: p.study, who: p.who, turn: side(p.turn), front: side(p.front) }));
+  // 시작한 촬영(끝남, 실패, 재생 뒤 멈춤)이 두 방식 모두 있고 재생 뒤 멈춤 기록이 있는 참가자: 찍다가 포기도 분모에 넣은 완료율용(#36 리뷰)
+  const begun = (r) => r.done + r.failed + (r.stoppedAfterStart ?? 0);
+  const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && begun(p.turn) > 0 && begun(p.front) > 0);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
   // 두 방식 모두 기록이 있고 실제로 찍은(끝남이나 실패, shotPairs) 참가자. 끝난 촬영이 없는 쪽은 0건으로 든다(#36 리뷰)
@@ -152,6 +155,9 @@ export function compare(rows) {
       // 전체 시도를 합쳐 낸 실패율(참고용)
       failRatePooled: (() => { const d = shotPairs.reduce((x, p) => x + p[mode].done + p[mode].failed, 0); return d ? round((100 * shotPairs.reduce((x, p) => x + p[mode].failed, 0)) / d, 1) : null; })(),
       failRateOf: shotPairs.length, // 실패율에 든 사람 수
+      // 시작한 촬영당 완료율(%): 참가자마다 done / (done + failed + 재생 뒤 멈춤)을 내 같은 무게로 평균. 포기가 잦은 방식도 비교된다
+      donePerStart: startedPairs.length ? round(startedPairs.reduce((x, p) => x + (100 * p[mode].done) / begun(p[mode]), 0) / startedPairs.length, 1) : null,
+      donePerStartOf: startedPairs.length,
       // 카메라 연결 실패(권한 거부 등)는 방식의 실패율에 넣지 않고 따로
       connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
