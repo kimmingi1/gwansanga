@@ -31,6 +31,8 @@ export const STRICT = { maxPitch: 8, maxPitchDown: 20, maxRoll: 15, maxCenterOff
  */
 export const FRONT_ONLY = Object.freeze({
   maxYaw: 12,
+  // 받는 각도만 좁히고, 장면 가중치는 고개 돌리기와 같은 기준(CAPTURE.maxYaw 26)으로 매긴다(같은 장면이 방식에 따라 다른 무게를 갖지 않게)
+  weightYaw: 26,
   sideYaw: 12,
   zones: Object.freeze({ front: Object.freeze({ min: -12, max: 12, frames: 40 }) }),
   zoneOrder: Object.freeze(["front"]),

@@ -283,6 +283,14 @@ test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 �
   assert.ok(reports.some((r) => r.report.reason === "yaw"), "20도 돌린 장면은 거절한다");
   assert.ok(reports.every((r) => r.report.nextZone === "front" || r.report.nextZone === null), "옆 방향을 요구하지 않는다");
   assert.ok(Object.isFrozen(FRONT_ONLY) && FRONT_ONLY.zones.front.frames === 40);
+  // 같은 정면 장면은 두 방식에서 같은 가중치(받는 각도만 다르다)
+  const { StableCapture, CAPTURE } = await import("../src/engine/capture.js");
+  assert.equal(FRONT_ONLY.weightYaw, CAPTURE.maxYaw);
+  const pose = { yaw: 8, pitch: 2, roll: 0 };
+  const w = (opts) => new StableCapture({ ...STRICT, ...opts }).assess({ pose, blend: {}, faceFill: 0.45, centerOffset: 0 }).weight;
+  assert.ok(w({}) > 0);
+  assert.equal(w(FRONT_ONLY), w({}));
+  assert.ok(w({ maxYaw: 12 }) < w({}), "weightYaw가 없으면 가중치가 달라졌던 것");
   // onStream: 스트림을 video에 붙인 때 한 번(재생과 판독 전)
   let streamed = 0;
   await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), options: { ...STRICT, ...FRONT_ONLY }, onStream: () => { streamed += 1; }, ...quick }).finished;

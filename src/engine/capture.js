@@ -219,7 +219,8 @@ export class StableCapture {
     if (e.jawOpen > o.limits.jawOpen) return { ok: false, weight: 0, reason: "mouth-open" };
     if (e.frown > o.limits.frown) return { ok: false, weight: 0, reason: "frown" };
     const expressionPenalty = Math.max(e.smile / o.limits.smile, e.jawOpen / o.limits.jawOpen, e.frown / o.limits.frown);
-    const weight = poseWeight(pose.yaw, pose.pitch, o.maxYaw + 10, maxPitch + 10) * (1 - 0.6 * clamp(expressionPenalty));
+    // 가중치의 좌우 기준은 weightYaw(없으면 maxYaw). 받는 각도만 좁힌 촬영(FRONT_ONLY)도 같은 장면에 같은 가중치를 주려고
+    const weight = poseWeight(pose.yaw, pose.pitch, (o.weightYaw ?? o.maxYaw) + 10, maxPitch + 10) * (1 - 0.6 * clamp(expressionPenalty));
     return { ok: weight > 0.02, weight, reason: null };
   }
 
