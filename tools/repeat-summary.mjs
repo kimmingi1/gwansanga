@@ -81,10 +81,11 @@ export function summarize(runs) {
   };
 }
 
-/** 시도 요약: 끝난 것, 실패한 것과 이유별 수, 실패까지 포함한 전체 시간과 끝난 촬영 한 번당 시간. */
+/** 시도 요약: 끝난 것, 실패한 것과 이유별 수, 실패까지 포함한 전체 시간과 끝난 촬영 한 번당 시간.
+ *  오류로 끝난 시도(outcome "error", 이유 "error:<이름>")도 실패로 센다. */
 export function attemptSummary(list) {
-  const failed = list.filter((a) => a.outcome === "failed");
-  const done = list.filter((a) => a.outcome !== "failed" && a.outcome !== "stopped");
+  const failed = list.filter((a) => a.outcome === "failed" || a.outcome === "error");
+  const done = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut");
   const total = list.reduce((a, x) => a + x.seconds, 0);
   const reasons = {};
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;

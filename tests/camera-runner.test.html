@@ -235,7 +235,14 @@ $("repeat").onclick = async () => {
       run = mine;
       let finished;
       const startedAt = performance.now();
-      try { finished = await mine.finished; attempts.push({ outcome: finished.outcome, reason: finished.reason ?? null, seconds: Math.round((performance.now() - startedAt) / 100) / 10 }); } finally { clearTimeout(noFace); clearTimeout(waiting); video.removeEventListener("loadstart", attached); }
+      const took = () => Math.round((performance.now() - startedAt) / 100) / 10;
+      try {
+        finished = await mine.finished;
+        attempts.push({ outcome: finished.outcome, reason: finished.reason ?? null, seconds: took() });
+      } catch (error) { // 판독 오류 등으로 시도가 끝나지 못해도 그 시도와 시간을 남긴다(#36 리뷰). 안내는 아래 catch가 그대로 한다
+        attempts.push({ outcome: "error", reason: `error:${error?.name ?? "Error"}`, seconds: took() });
+        throw error;
+      } finally { clearTimeout(noFace); clearTimeout(waiting); video.removeEventListener("loadstart", attached); }
       $("outcome").textContent = finished.outcome;
       if (finished.outcome === "failed") { // 장면이 모자라 이번 것은 세지 않고, 이유를 보여 주고 기다린 뒤 같은 번호를 다시 찍는다
         retry = TROUBLE[finished.reason] ?? finished.reason ?? "모인 장면이 모자라요";

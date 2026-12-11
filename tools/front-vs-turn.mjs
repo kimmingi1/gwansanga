@@ -76,7 +76,6 @@ export function compare(rows) {
       tried: both.reduce((a, r) => a + r.tried, 0),
       failed: both.reduce((a, r) => a + r.failed, 0),
       reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
-      opposite: mine.flatMap((r) => r.opposite),
     };
   }
   const oneSided = pairs.filter((p) => p.turn.attempts !== p.front.attempts)
@@ -95,6 +94,14 @@ export function compare(rows) {
     return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p, "turn"))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p, "front"))), n) : null };
   };
   const field = (key) => (p, mode) => p[mode][key];
+  // 틀리게 말한 부위(같은 부위가 high와 low로 갈림)는 다시 찍은 것이 있어야 생기므로, 두 방식 모두 끝난 촬영이 2번 이상인 참가자만 센다
+  const repeated = pairs.filter((p) => p.turn.runs >= 2 && p.front.runs >= 2);
+  const opposite = {
+    pairs: repeated.length,
+    turn: repeated.reduce((a, p) => a + p.turn.opposite.length, 0),
+    front: repeated.reduce((a, p) => a + p.front.opposite.length, 0),
+    parts: { turn: repeated.flatMap((p) => p.turn.opposite), front: repeated.flatMap((p) => p.front.opposite) },
+  };
   const metrics = {
     headlineSame: metric(field("headlineSame"), 1),
     evidenceSame: metric(field("evidenceSame"), 1),
@@ -102,6 +109,7 @@ export function compare(rows) {
     secondsDone: metric(field("secondsDone"), 1),
     // 실패까지 포함한 시간은 두 방식 모두 시도 기록이 있는 참가자만
     secondsWithFailures: metric(field("secondsWithFailures"), 1),
+    opposite,
   };
   // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)
   const byPart = {};
