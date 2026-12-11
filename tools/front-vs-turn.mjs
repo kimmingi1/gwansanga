@@ -216,6 +216,8 @@ function checkNumbers(report) {
       if (!t || typeof t !== "object" || Array.isArray(t)) throw new Error(`tries[${i}]가 객체가 아님`);
       if (!OUTCOMES.includes(t.outcome)) throw new Error(`tries[${i}].outcome(${t.outcome})이 알려진 종류가 아님`);
       if (typeof t.seconds !== "number") throw new Error(`tries[${i}].seconds가 없음`);
+      // 연결·재생 기록은 있으면 참·거짓이어야 한다("false" 같은 글자는 거짓으로 읽히지 않아 실패가 방식의 실패로 세진다, #36 리뷰). filled도 같다
+      for (const k of ["connected", "started", "filled"]) if (t[k] != null && typeof t[k] !== "boolean") throw new Error(`tries[${i}].${k}가 참·거짓이 아님`);
     });
     if (report.attempts != null) {
       const again = attemptSummary(report.tries);

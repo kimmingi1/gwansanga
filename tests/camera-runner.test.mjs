@@ -583,6 +583,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const mk = (who, mode, list) => rowOf({ study: "T", who, mode, tries: list, summary: summarize([]) });
   const sc = compare([mk("P", "turn", stNew), mk("P", "front", stNew), mk("Q", "turn", stNew), mk("Q", "front", stOld)]);
   assert.deepEqual([sc.modes.front.stoppedSeconds, sc.modes.front.stoppedSecondsOf, sc.modes.front.stopped], [4, 1, 2]);
+  // 연결·재생 기록이 참·거짓이 아니면 뺀다(없으면 괜찮다)
+  const bo = readRows(["strS", "strC", "none"], (f) => JSON.stringify({ study: "T", who: "A", tries: [{ outcome: "failed", reason: "x", seconds: 1, ...(f === "strS" ? { started: "false" } : f === "strC" ? { connected: "false" } : {}) }], summary: {} }));
+  assert.deepEqual([bo.rows.map((r) => r.file), bo.unreadable.map((u) => u.file)], [["none"], ["strS", "strC"]]);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));
