@@ -137,7 +137,7 @@ const show = ({ report, face, tier, t }) => {
   $("face").textContent = face ? `x ${face.x.toFixed(2)} y ${face.y.toFixed(2)} 높이 ${face.fill.toFixed(2)}` : "없음";
 };
 // 한 번에 하나만 찍는다: 단일 촬영과 연속 촬영이 서로의 실행을 멈추지 않게, 도는 동안 두 시작 단추를 잠근다.
-const busy = (on) => { $("start").disabled = on; $("repeat").disabled = on; $("mode").disabled = on; $("who").disabled = on; };
+const busy = (on) => { $("start").disabled = on; $("repeat").disabled = on; $("mode").disabled = on; $("who").disabled = on; $("study").disabled = on; };
 // 참가자 기호(이슈 #35): 두 방식의 결과를 같은 사람끼리 짝짓는 데만 쓴다. 잘라서 저장하면 다른 사람이 같은 기호가 될 수
 // 있으므로(TEAM1, TEAM2 → TEAM) 자르지 않고, 형식에 안 맞으면 촬영을 시작하지 않는다(checkWho).
 const who = () => checkWho($("who").value).value;
