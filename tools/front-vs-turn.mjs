@@ -64,6 +64,7 @@ export function rowOf(report, file = "") {
     stoppedUnknown: a?.stoppedUnknown ?? (a?.stoppedAfterStart == null ? a?.stopped ?? 0 : 0),
     connectFailed: a?.connectFailed ?? 0,
     stoppedSeconds: a?.stoppedSeconds ?? 0,
+    stoppedAfterStartSeconds: a?.stoppedAfterStartSeconds ?? null, // 재생 뒤 멈춘 시도의 시간만(모르면 null)
     // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
     // 권한 대기 제외: secondsWithFailures와 같은 시작점). 없으면(옛 결과) 첫 쓸 만한 장면부터 잰 meanSeconds
     secondsDone: (fromConnect ? doneSeconds(report.tries) : null) ?? s.meanSeconds ?? null,
@@ -108,8 +109,8 @@ export function pairUp(rows) {
 }
 
 // 집계에 쓰는 숫자 필드: 있으면 0 이상의 유한한 숫자여야 한다("5" 같은 글자는 더하기에서 이어 붙는다, #36 리뷰)
-const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
-const SUMMARY_NUMBERS = ["runs", "meanSeconds", "headlineSame", "evidenceSame"];
+const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "stoppedAfterStartSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
+const SUMMARY_NUMBERS = ["runs", "meanSeconds"];
 const TRY_NUMBERS = ["seconds", "connectWait", "retryWait"];
 function checkNumbers(report) {
   const bad = (v) => v != null && !(typeof v === "number" && Number.isFinite(v) && v >= 0);
@@ -117,6 +118,8 @@ function checkNumbers(report) {
   check(report.attempts, ATTEMPT_NUMBERS, "attempts");
   for (const part of ["endings", "reasons"]) for (const [k, v] of Object.entries(report.attempts?.[part] ?? {})) if (bad(v)) throw new Error(`attempts.${part}.${k}가 0 이상의 숫자가 아님`);
   check(report.summary, SUMMARY_NUMBERS, "summary");
+  // 일치율은 실제로 읽는 summary.headline.sameRate, summary.evidence.sameRate를 0~100으로
+  for (const k of ["headline", "evidence"]) { const v = report.summary?.[k]?.sameRate; if (v != null && !(typeof v === "number" && v >= 0 && v <= 100)) throw new Error(`summary.${k}.sameRate가 0~100이 아님`); }
   if (report.tries != null && !Array.isArray(report.tries)) throw new Error("tries가 목록이 아님");
   (report.tries ?? []).forEach((t, i) => check(t, TRY_NUMBERS, `tries[${i}]`));
 }
@@ -159,7 +162,7 @@ export function compare(rows) {
   // 재생 여부를 모르는 멈춤(stoppedUnknown)이 한쪽이라도 있으면 뺀다: 그 멈춤이 재생 뒤였다면 완료율이 부풀므로
   const timedPairs = shotPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect");
   const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && p.turn.stoppedUnknown === 0 && p.front.stoppedUnknown === 0 && begun(p.turn) > 0 && begun(p.front) > 0);
-  const startedTimed = startedPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect");
+  const startedTimed = startedPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect" && p.turn.stoppedAfterStartSeconds !== null && p.front.stoppedAfterStartSeconds !== null);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
   // 두 방식 모두 기록이 있고 실제로 찍은(끝남이나 실패, shotPairs) 참가자. 끝난 촬영이 없는 쪽은 0건으로 든다(#36 리뷰)
@@ -295,10 +298,10 @@ export function compare(rows) {
       front: { totalSeconds: round(timedPairs.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: timedPairs.reduce((a, p) => a + p.front.done, 0), zeroDone: timedPairs.filter((p) => p.front.done === 0).map((p) => ({ study: p.study, who: p.who })) },
     },
     // 찍다가 포기까지 넣은 시간: 두 방식 모두 시작한 촬영이 있는 참가자(startedPairs) 가운데 연결 뒤 기준인 사람. 끝남·실패 시간(totalSeconds)에
-    // 멈춘 시도의 시간(stoppedSeconds)을 더한다. 오래 걸려 포기한 사례도 비교에 남게(#36 리뷰)
+    // 재생 뒤 멈춘 시도의 시간(stoppedAfterStartSeconds)만 더한다(재생 대기 중 멈춤은 빼고). 오래 걸려 포기한 사례도 비교에 남게(#36 리뷰)
     attemptTimeStarted: {
       pairs: startedTimed.length,
-      ...Object.fromEntries(["turn", "front"].map((m) => [m, { seconds: round(startedTimed.reduce((a, p) => a + p[m].totalSeconds + p[m].stoppedSeconds, 0), 1), done: startedTimed.reduce((a, p) => a + p[m].done, 0), stoppedAfterStart: startedTimed.reduce((a, p) => a + p[m].stoppedAfterStart, 0) }])),
+      ...Object.fromEntries(["turn", "front"].map((m) => [m, { seconds: round(startedTimed.reduce((a, p) => a + p[m].totalSeconds + p[m].stoppedAfterStartSeconds, 0), 1), done: startedTimed.reduce((a, p) => a + p[m].done, 0), stoppedAfterStart: startedTimed.reduce((a, p) => a + p[m].stoppedAfterStart, 0) }])),
     },
     opposite,
   };
