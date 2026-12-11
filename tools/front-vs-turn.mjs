@@ -101,6 +101,22 @@ export function pairUp(rows) {
   return { pairs, unpaired, duplicate, noWho, single, badMode, noStudy };
 }
 
+/** 결과 파일들을 읽어 행으로. read(경로)는 글을 돌려준다. 읽기, 파싱, 변환이 실패하거나 결과가 객체가 아니면 그 파일만 뺀다. */
+export function readRows(files, read) {
+  const rows = [];
+  const unreadable = [];
+  for (const file of files) {
+    try {
+      const report = JSON.parse(String(read(file)).replace(/^\uFEFF/, ""));
+      if (!report || typeof report !== "object" || Array.isArray(report)) throw new Error("결과 객체가 아님");
+      rows.push(rowOf(report, file));
+    } catch (error) {
+      unreadable.push({ file, reason: `${error?.name ?? "Error"}: ${error?.message ?? error}` });
+    }
+  }
+  return { rows, unreadable };
+}
+
 /** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
   const { pairs, unpaired, duplicate, noWho, single, badMode, noStudy } = pairUp(rows);
@@ -283,6 +299,7 @@ if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {
     process.exit(1);
   }
   // 윈도 편집기로 저장하면 앞에 BOM이 붙을 수 있어 떼고 읽는다
-  const rows = files.map((f) => rowOf(JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")), f));
-  console.log(JSON.stringify(compare(rows), null, 2));
+  // 파일마다 따로 읽는다: 하나가 잘못돼도(일부만 붙여 넣음, null 등) 나머지는 집계하고 뺀 파일과 까닭을 unreadable로 남긴다
+  const { rows, unreadable } = readRows(files, (f) => readFileSync(f, "utf8"));
+  console.log(JSON.stringify({ ...compare(rows), unreadable }, null, 2));
 }

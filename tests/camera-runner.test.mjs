@@ -10,7 +10,7 @@ import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
 import { runOf, summarize, attemptSummary, checkWho, checkStudy, zonesFilled } from "../tools/repeat-summary.mjs";
-import { rowOf, compare } from "../tools/front-vs-turn.mjs";
+import { rowOf, compare, readRows } from "../tools/front-vs-turn.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
 const W = 1280, H = 720, PX = 18;
@@ -475,6 +475,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const onlyRe = attemptSummary([{ outcome: "read-error", reason: "read:TypeError", seconds: 6, started: true }]);
   const ex = compare([rowOf({ study: "T", who: "Z", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "Z", mode: "front", attempts: onlyRe, summary: summarize([]) })]);
   assert.equal(ex.excluded[0].front.readFailed, 1);
+  // 잘못된 파일은 그것만 빼고 까닭을 남긴다
+  const files = { good: JSON.stringify({ study: "T", who: "A", summary: {} }), half: "{ \"study\": \"T\"", nul: "null", arr: "[]", missing: null };
+  const rd = readRows(Object.keys(files), (f) => { if (files[f] === null) throw new Error("ENOENT"); return files[f]; });
+  assert.deepEqual([rd.rows.map((r) => r.file), rd.unreadable.map((u) => u.file)], [["good"], ["half", "nul", "arr", "missing"]]);
   // 이 필드들이 없는 더 옛 결과는 멈춤 전부가 모름
   assert.equal(rowOf({ attempts: { tried: 2, done: 0, failed: 0, stopped: 2 }, summary: {} }).stoppedUnknown, 2);
   // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다
