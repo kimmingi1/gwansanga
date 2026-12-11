@@ -50,6 +50,7 @@ export function rowOf(report, file = "") {
     tried: a?.tried ?? null,
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
+    endings: a?.endings ?? null, // 끝난 것의 종류(done, time, cut). 옛 결과에는 없다
     stopped: a?.stopped ?? 0,
     stoppedSeconds: a?.stoppedSeconds ?? 0,
     // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
@@ -103,6 +104,8 @@ export function compare(rows) {
       tried: both.reduce((a, r) => a + r.tried, 0),
       failed: both.reduce((a, r) => a + r.failed, 0),
       reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      // 끝난 촬영이 목표를 다 채웠나(done) 시간 제한(time)이나 끊김(cut)으로 모은 데까지 썼나. 종류 기록이 없는 결과는 빼고 센다
+      endings: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.endings ?? {})) acc[k] = (acc[k] ?? 0) + v; return acc; }, { done: 0, time: 0, cut: 0 }),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
       stopped: both.reduce((a, r) => a + r.stopped, 0),
       stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),

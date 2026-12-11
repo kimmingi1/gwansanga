@@ -125,7 +125,10 @@ export function attemptSummary(list) {
   const reasons = {};
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
   const r1 = (x) => Math.round(x * 10) / 10;
-  return { tried: list.length, done: done.length, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  // 끝난 것의 종류: done(목표를 다 채움), time(시간 제한), cut(끊음). 풀이는 셋 다 만들지만 목표를 채운 몫은 done만
+  const endings = { done: 0, time: 0, cut: 0 };
+  for (const a of done) endings[a.outcome] += 1;
+  return { tried: list.length, done: done.length, endings, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
