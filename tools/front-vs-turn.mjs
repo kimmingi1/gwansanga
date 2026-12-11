@@ -27,6 +27,8 @@ const doneSeconds = (tries) => {
 export function rowOf(report, file = "") {
   const s = report.summary ?? {};
   const a = report.attempts ?? null;
+  // 시도마다의 시간을 카메라 연결 뒤부터 쟀나(모든 tries에 connectWait가 있음)
+  const fromConnect = Array.isArray(report.tries) && report.tries.length > 0 && report.tries.every((t) => t && "connectWait" in t);
   return {
     file,
     who: report.who ?? null,
@@ -64,13 +66,14 @@ export function rowOf(report, file = "") {
     stoppedSeconds: a?.stoppedSeconds ?? 0,
     // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
     // 권한 대기 제외: secondsWithFailures와 같은 시작점). 없으면(옛 결과) 첫 쓸 만한 장면부터 잰 meanSeconds
-    secondsDone: doneSeconds(report.tries) ?? s.meanSeconds ?? null,
+    secondsDone: (fromConnect ? doneSeconds(report.tries) : null) ?? s.meanSeconds ?? null,
     // secondsDone을 어디서부터 쟀나: "connect"(카메라 연결 뒤, tries) 또는 "firstFrame"(첫 쓸 만한 장면 뒤, 옛 결과)
-    secondsDoneFrom: doneSeconds(report.tries) !== null ? "connect" : s.meanSeconds != null ? "firstFrame" : null,
+    // tries가 있어도 connectWait가 없는 옛 기록은 권한 대기가 섞여 있어 connect로 보지 않는다(#36 리뷰)
+    secondsDoneFrom: fromConnect && doneSeconds(report.tries) !== null ? "connect" : s.meanSeconds != null ? "firstFrame" : null,
     // 시도 시간을 어디서부터 쟀나: "connect"(카메라 연결 뒤, 시도마다 connectWait가 있음) 또는 "attemptStart"(시도 시작부터, 권한 대기 포함, 옛 결과)
-    timeFrom: Array.isArray(report.tries) && report.tries.length ? (report.tries.every((t) => t && "connectWait" in t) ? "connect" : "attemptStart") : null,
+    timeFrom: Array.isArray(report.tries) && report.tries.length ? (fromConnect ? "connect" : "attemptStart") : null,
     // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null). 시작점이 다른 결과끼리 섞이지 않게 카메라 연결 뒤부터 잰 것만 쓴다
-    secondsWithFailures: (Array.isArray(report.tries) && report.tries.length && report.tries.every((t) => t && "connectWait" in t)) ? a?.secondsPerDone ?? null : null,
+    secondsWithFailures: fromConnect ? a?.secondsPerDone ?? null : null,
     totalSeconds: a?.totalSeconds ?? null, // 실패까지 포함한 전체 시도 시간
     done: a?.done ?? null,
   };

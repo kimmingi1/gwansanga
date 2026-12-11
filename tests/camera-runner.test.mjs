@@ -528,8 +528,10 @@ test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 �
   assert.equal(perPerson[0].order, "front-first");
   assert.deepEqual(orders, { frontFirst: 1, turnFirst: 0, unknown: 0 });
   const old = compare([rowOf({ startedAt: 52345.6, study: "T", who: "C", summary: s }), rowOf({ startedAt: "2026-12-11T09:00:00Z", study: "T", who: "C", mode: "front", summary: s })]);
-  assert.equal(rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }, { outcome: "failed", seconds: 3 }, { outcome: "done", seconds: 11 }] }).secondsDone, 10, "끝난 촬영의 시간은 연결 뒤부터 잰 tries로");
-  const mixed = compare([rowOf({ study: "T", who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ study: "T", who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] })]);
+  assert.equal(rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9, connectWait: 1 }, { outcome: "failed", seconds: 3, connectWait: 1 }, { outcome: "done", seconds: 11, connectWait: 1 }] }).secondsDone, 10, "끝난 촬영의 시간은 연결 뒤부터 잰 tries로");
+  const oldTries = rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] });
+  assert.deepEqual([oldTries.secondsDone, oldTries.secondsDoneFrom], [4, "firstFrame"], "connectWait가 없는 옛 tries는 권한 대기가 섞여 있어 쓰지 않는다");
+  const mixed = compare([rowOf({ study: "T", who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ study: "T", who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9, connectWait: 1 }] })]);
   assert.deepEqual(mixed.metrics.secondsDone, { connect: { pairs: 0, turn: null, front: null }, firstFrame: { pairs: 0, turn: null, front: null } }, "시간을 잰 시작점이 다르면 견주지 않는다");
   // 흔들림도 같은 횟수로: 돌리기는 5번째에서만 튐, 정면만은 2번 → 앞 2번끼리 견주면 둘 다 0
   const zRun = (z) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds: 5, headline: "가", evidence: [], names: {}, parts: { eyeSize: { dir: "high", z } } });
