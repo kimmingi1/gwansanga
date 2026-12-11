@@ -199,10 +199,11 @@ export function compare(rows) {
     secondsWithFailures: metric(field("secondsWithFailures"), 1),
     // 위 값은 끝난 촬영이 0건인 참가자를 뺀다. 그 시간이 묻히지 않게 두 방식 모두 시도 기록이 있는 참가자의
     // 전체 시도 시간과 끝난 수를 더하고, 끝난 것이 0건인 참가자를 따로 적는다
+    // 두 방식 모두 카메라가 연결돼 실제로 찍은(끝남이나 실패) 참가자만: 한쪽에서 권한을 거부한 사람의 0초가 그 방식을 짧아 보이게 하지 않게
     attemptTime: {
-      pairs: logged.length,
-      turn: { totalSeconds: round(logged.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: logged.reduce((a, p) => a + p.turn.done, 0), zeroDone: logged.filter((p) => p.turn.done === 0).map((p) => p.who) },
-      front: { totalSeconds: round(logged.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: logged.reduce((a, p) => a + p.front.done, 0), zeroDone: logged.filter((p) => p.front.done === 0).map((p) => p.who) },
+      pairs: shotPairs.length,
+      turn: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.turn.done, 0), zeroDone: shotPairs.filter((p) => p.turn.done === 0).map((p) => p.who) },
+      front: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.front.done, 0), zeroDone: shotPairs.filter((p) => p.front.done === 0).map((p) => p.who) },
     },
     opposite,
   };

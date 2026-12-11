@@ -406,6 +406,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const dd = compare([rowOf({ who: "L", attempts: rate, summary: summarize([]) }), rowOf({ who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");
+  assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
   const hh = compare([rowOf({ who: "H", attempts: h, summary: summarize([]) }), rowOf({ who: "H", mode: "front", attempts: attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([hh.modes.turn.filled, hh.modes.turn.filledOf, hh.modes.front.filled, hh.modes.front.filledOf], [1, 2, 1, 1]);
   const ii = compare([rowOf({ who: "I", attempts: h, summary: summarize([]) }), rowOf({ who: "I", mode: "front", attempts: attemptSummary([{ outcome: "done", seconds: 5 }]), summary: summarize([]) })]);
