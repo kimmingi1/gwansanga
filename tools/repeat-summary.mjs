@@ -102,14 +102,19 @@ export function summarize(runs) {
 }
 
 /** 시도 요약: 끝난 것, 실패한 것과 이유별 수, 실패까지 포함한 전체 시간과 끝난 촬영 한 번당 시간.
- *  오류로 끝난 시도(outcome "error", 이유 "error:<이름>")도 실패로 센다. */
+ *  오류로 끝난 시도(outcome "error", 이유 "error:<이름>")도 실패로 센다. 멈춘 시도는 stopped, stoppedSeconds로 따로 두고
+ *  totalSeconds와 secondsPerDone(끝난 것과 실패한 것의 시간)에는 넣지 않는다. */
 export function attemptSummary(list) {
   const failed = list.filter((a) => a.outcome === "failed" || a.outcome === "error");
   const done = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut");
-  const total = list.reduce((a, x) => a + x.seconds, 0);
+  // 멈춤(stopped)은 언제 눌렀느냐에 달려 촬영 방식의 속도가 아니므로 시간에서 빼고 따로 센다(#36 리뷰)
+  const stopped = list.filter((a) => a.outcome === "stopped");
+  const sum = (xs) => xs.reduce((a, x) => a + x.seconds, 0);
+  const total = sum(done) + sum(failed);
   const reasons = {};
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
-  return { tried: list.length, done: done.length, failed: failed.length, reasons, totalSeconds: Math.round(total * 10) / 10, secondsPerDone: done.length ? Math.round((total / done.length) * 10) / 10 : null };
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { tried: list.length, done: done.length, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
