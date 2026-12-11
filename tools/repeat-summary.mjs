@@ -128,7 +128,9 @@ export function attemptSummary(list) {
   // 끝난 것의 종류: done(목표를 다 채움), time(시간 제한), cut(끊음). 풀이는 셋 다 만들지만 목표를 채운 몫은 done만
   const endings = { done: 0, time: 0, cut: 0 };
   for (const a of done) endings[a.outcome] += 1;
-  return { tried: list.length, done: done.length, endings, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  // 목표 달성: 끝난 것 가운데 구역마다 목표 장면 수를 다 채운 것(filled). 기록이 없는 시도가 있으면 null
+  const filled = done.every((a) => typeof a.filled === "boolean") ? done.filter((a) => a.filled).length : null;
+  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
@@ -137,4 +139,9 @@ export function checkWho(raw) {
   if (!value) return { ok: true, value: null };
   if (/^[A-Za-z0-9]{1,4}$/.test(value)) return { ok: true, value: value.toUpperCase() };
   return { ok: false, value: null, message: "참가자 칸은 이름 대신 영문자나 숫자 1~4글자로 적어 주세요(예: A, B2)" };
+}
+
+/** 측정이 구역마다 목표 장면 수를 다 채웠나. zones: 그 촬영 방식의 구역 설정({ 이름: { frames } }). */
+export function zonesFilled(measurement, zones) {
+  return Object.entries(zones).every(([name, z]) => (measurement.zones?.[name] ?? 0) >= z.frames);
 }

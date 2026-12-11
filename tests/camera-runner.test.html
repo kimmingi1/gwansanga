@@ -76,9 +76,9 @@ import { createEngine, loadPartsContent } from "../src/engine/api.js";
 import { prepareCamera, runCamera, cameraDelegate, STRICT, FRONT_ONLY } from "../src/engine/camera-runner.js";
 import { validateMeasurement, TOPICS } from "../src/contract/schema.js";
 import { readingPath, partText } from "../tools/reading-path.mjs";
-import { runOf, summarize, attemptSummary, checkWho } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary, checkWho, zonesFilled } from "../tools/repeat-summary.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
-import { troubleVoice } from "../src/engine/capture.js";
+import { troubleVoice, CAPTURE } from "../src/engine/capture.js";
 
 const $ = (id) => document.getElementById(id);
 const engine = createEngine({ content: await loadPartsContent() });
@@ -258,7 +258,8 @@ $("repeat").onclick = async () => {
       });
       try {
         finished = await mine.finished;
-        attempts.push({ outcome: finished.outcome, reason: finished.reason ?? null, ...took() });
+        // filled: 이 방식의 구역마다 목표 장면 수를 다 채웠나(done이어도 방향 대기 한도로 끝났으면 못 채웠을 수 있다)
+        attempts.push({ outcome: finished.outcome, reason: finished.reason ?? null, filled: finished.measurement ? zonesFilled(finished.measurement, optionsFor().zones ?? CAPTURE.zones) : null, ...took() });
       } catch (error) { // 판독 오류 등으로 시도가 끝나지 못해도 그 시도와 시간을 남긴다(#36 리뷰). 안내는 아래 catch가 그대로 한다
         attempts.push({ outcome: "error", reason: `error:${error?.name ?? "Error"}`, ...took() });
         throw error;

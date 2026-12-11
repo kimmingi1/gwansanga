@@ -9,7 +9,7 @@ import { runCamera, STRICT, FRONT_ONLY, videoFrames } from "../src/engine/camera
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
-import { runOf, summarize, attemptSummary, checkWho } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary, checkWho, zonesFilled } from "../tools/repeat-summary.mjs";
 import { rowOf, compare } from "../tools/front-vs-turn.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
@@ -313,7 +313,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   const front = summarize([run(1, 6), run(1.5, 6), run(2, 6)]);
   // 정면만은 한 번 실패하고 다시 찍었다: 실패까지 포함하면 끝난 촬영 한 번당 시간이 늘어난다
   const frontTries = attemptSummary([{ outcome: "done", seconds: 6 }, { outcome: "failed", reason: "none", seconds: 20 }, { outcome: "done", seconds: 6 }, { outcome: "done", seconds: 6 }]);
-  assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, failed: 1, reasons: { none: 1 }, stopped: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
+  assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { none: 1 }, stopped: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
   const rows = [
     rowOf({ who: "A", summary: turn }, "a-turn"), rowOf({ who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
     rowOf({ who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
@@ -382,7 +382,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const c = compare([rowOf({ who: "C", summary: cTurn }), rowOf({ who: "C", mode: "front", summary: cFront })]).metrics.opposite;
   assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
-  assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, failed: 1, reasons: { "error:TypeError": 1 }, stopped: 1, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
+  assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { "error:TypeError": 1 }, stopped: 1, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
   const waited = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 4, retryWait: 3 }, { outcome: "done", seconds: 8 }]);
   assert.deepEqual([waited.retryWaitSeconds, waited.totalSeconds, waited.secondsPerDone], [3, 15, 15], "실패 뒤 기다린 시간도 소요 시간에 든다");
   const first = attemptSummary([{ outcome: "done", seconds: 8, connectWait: 5 }, { outcome: "done", seconds: 8, connectWait: 0.2 }]);
@@ -390,6 +390,14 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 끝난 종류를 방식별로 센다: 목표를 다 채운 것과 시간 제한으로 모은 데까지 쓴 것을 가른다
   const ends = (outs) => attemptSummary(outs.map((outcome) => ({ outcome, seconds: 5 })));
   const g = compare([rowOf({ who: "G", attempts: ends(["done", "done"]), summary: summarize([]) }), rowOf({ who: "G", mode: "front", attempts: ends(["time", "time"]), summary: summarize([]) })]);
+  // 목표 달성: done이어도 구역 목표를 못 채웠을 수 있다(방향 대기 한도)
+  const zones = { front: { frames: 15 }, left: { frames: 10 }, right: { frames: 10 } };
+  assert.equal(zonesFilled({ zones: { front: 40, left: 0, right: 0 } }, zones), false);
+  assert.equal(zonesFilled({ zones: { front: 15, left: 10, right: 12 } }, zones), true);
+  const h = attemptSummary([{ outcome: "done", filled: true, seconds: 5 }, { outcome: "done", filled: false, seconds: 5 }]);
+  assert.deepEqual([h.done, h.filled], [2, 1]);
+  const hh = compare([rowOf({ who: "H", attempts: h, summary: summarize([]) }), rowOf({ who: "H", mode: "front", attempts: attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]), summary: summarize([]) })]);
+  assert.deepEqual([hh.modes.turn.filled, hh.modes.turn.filledOf, hh.modes.front.filled, hh.modes.front.filledOf], [1, 2, 1, 1]);
   assert.deepEqual([g.modes.turn.endings, g.modes.front.endings], [{ done: 2, time: 0, cut: 0 }, { done: 0, time: 2, cut: 0 }]);
 });
 
