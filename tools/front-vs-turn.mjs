@@ -55,6 +55,8 @@ export function rowOf(report, file = "") {
     endings: a?.endings ?? null, // 끝난 것의 종류(done, time, cut). 옛 결과에는 없다
     stopped: a?.stopped ?? 0,
     stoppedAfterStart: a?.stoppedAfterStart ?? null, // 재생이 시작된 뒤 멈춤(찍다가 포기). 모르면 null
+    // 재생 여부를 모르는 멈춤. 이 필드가 없는 결과(stoppedAfterStart도 없음)는 멈춤 전부가 모름
+    stoppedUnknown: a?.stoppedUnknown ?? (a?.stoppedAfterStart == null ? a?.stopped ?? 0 : 0),
     connectFailed: a?.connectFailed ?? 0,
     stoppedSeconds: a?.stoppedSeconds ?? 0,
     // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
@@ -105,7 +107,7 @@ export function compare(rows) {
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
   // 시도 기록은 있지만 한 방식에서 끝남도 실패도 없어 비교(실패율, 목표 달성, 시간)에서 빠진 참가자와 그 까닭(#36 리뷰).
   // 찍다가 포기(stoppedAfterStart)가 잦은 방식이 완료한 사람 위주로만 남지 않게 따로 보인다
-  const side = (r) => ({ done: r.done, failed: r.failed, stopped: r.stopped, stoppedAfterStart: r.stoppedAfterStart, connectFailed: r.connectFailed });
+  const side = (r) => ({ done: r.done, failed: r.failed, stopped: r.stopped, stoppedAfterStart: r.stoppedAfterStart, stoppedUnknown: r.stoppedUnknown, connectFailed: r.connectFailed });
   const excluded = logged.filter((p) => !shotPairs.includes(p)).map((p) => ({ study: p.study, who: p.who, turn: side(p.turn), front: side(p.front) }));
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
@@ -154,7 +156,7 @@ export function compare(rows) {
       stopped: both.reduce((a, r) => a + r.stopped, 0),
       // 재생 뒤 멈춤(찍다가 포기)은 확인된 것만 더하고, started 기록이 없어 재생 여부를 모르는 결과의 멈춤은 stoppedUnknown으로 따로
       stoppedAfterStart: both.reduce((a, r) => a + (r.stoppedAfterStart ?? 0), 0),
-      stoppedUnknown: both.filter((r) => r.stoppedAfterStart === null).reduce((a, r) => a + r.stopped, 0),
+      stoppedUnknown: both.reduce((a, r) => a + r.stoppedUnknown, 0),
       stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),
     };
   }
