@@ -564,6 +564,13 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const sr2 = readRows(["S-turn", "S-front"], (f) => JSON.stringify({ study: "T", who: "S", mode: f === "S-turn" ? "turn" : "front", attempts: oldA, tries: stl, summary: {} }));
   assert.deepEqual([sr2.unreadable.length, sr2.rows[0].stoppedAfterStart], [0, 1]);
   assert.equal(compare(sr2.rows).modes.turn.donePerStartOf, 1);
+  // 이유별 건수는 키 순서가 달라도 같다고 본다
+  const ord = [{ outcome: "failed", reason: "dark", seconds: 2 }, { outcome: "failed", reason: "blur", seconds: 2 }, { outcome: "done", seconds: 2 }];
+  const ordA = attemptSummary(ord);
+  const sorted = { ...ordA, reasons: { blur: 1, dark: 1 } };
+  assert.deepEqual(Object.keys(ordA.reasons), ["dark", "blur"]);
+  const ko = readRows(["sorted"], () => JSON.stringify({ study: "T", who: "A", attempts: sorted, tries: ord, summary: {} }));
+  assert.equal(ko.unreadable.length, 0);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));

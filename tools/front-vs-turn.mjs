@@ -117,6 +117,15 @@ const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "filledStarted", "
 const SUMMARY_NUMBERS = ["runs", "meanSeconds"];
 const COUNT_FIELDS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown"];
 const OUTCOMES = ["done", "time", "cut", "failed", "error", "stopped", "read-error"]; // 시험 페이지가 남기는 시도 종류
+// 집계 값이 같은가: 숫자는 반올림 차이(0.05)까지, 객체는 키 순서와 상관없이 키마다(편집기가 키를 정렬해도 같게, #36 리뷰)
+function sameValue(v, w) {
+  if (typeof v === "number" && typeof w === "number") return Math.abs(v - w) < 0.051;
+  if (v && w && typeof v === "object" && typeof w === "object" && !Array.isArray(v) && !Array.isArray(w)) {
+    const kv = Object.keys(v), kw = Object.keys(w);
+    return kv.length === kw.length && kv.every((k) => Object.hasOwn(w, k) && sameValue(v[k], w[k]));
+  }
+  return JSON.stringify(v) === JSON.stringify(w);
+}
 const DIRS = ["high", "low", "middle"]; // 부위 판정값(엔진 카드의 dir)
 const TRY_NUMBERS = ["seconds", "connectWait", "retryWait"];
 function checkNumbers(report) {
@@ -209,7 +218,7 @@ function checkNumbers(report) {
       for (const [k, v] of Object.entries(report.attempts)) {
         if (!(k in again)) continue; // 옛 집계에만 있던 필드는 견주지 않는다
         const w = again[k];
-        const same = typeof v === "number" && typeof w === "number" ? Math.abs(v - w) < 0.051 : JSON.stringify(v) === JSON.stringify(w);
+        const same = sameValue(v, w);
         if (!same) throw new Error(`attempts.${k}가 tries에서 다시 낸 값과 다름`);
       }
     }
