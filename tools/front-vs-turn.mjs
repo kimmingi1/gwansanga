@@ -218,6 +218,8 @@ function checkNumbers(report) {
       if (typeof t.seconds !== "number") throw new Error(`tries[${i}].seconds가 없음`);
       // 연결·재생 기록은 있으면 참·거짓이어야 한다("false" 같은 글자는 거짓으로 읽히지 않아 실패가 방식의 실패로 세진다, #36 리뷰). filled도 같다
       for (const k of ["connected", "started", "filled"]) if (t[k] != null && typeof t[k] !== "boolean") throw new Error(`tries[${i}].${k}가 참·거짓이 아님`);
+      // 측정까지 간 시도(끝남, 풀이 오류)는 카메라가 연결되고 재생된 것이다: 아니라고 적혀 있으면 앞뒤가 안 맞는 기록(#36 리뷰)
+      if (["done", "time", "cut", "read-error"].includes(t.outcome) && (t.connected === false || t.started === false)) throw new Error(`tries[${i}]가 ${t.outcome}인데 연결·재생되지 않았다고 적혀 있음`);
     });
     if (report.attempts != null) {
       const again = attemptSummary(report.tries);

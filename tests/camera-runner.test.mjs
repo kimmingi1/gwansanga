@@ -586,6 +586,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 연결·재생 기록이 참·거짓이 아니면 뺀다(없으면 괜찮다)
   const bo = readRows(["strS", "strC", "none"], (f) => JSON.stringify({ study: "T", who: "A", tries: [{ outcome: "failed", reason: "x", seconds: 1, ...(f === "strS" ? { started: "false" } : f === "strC" ? { connected: "false" } : {}) }], summary: {} }));
   assert.deepEqual([bo.rows.map((r) => r.file), bo.unreadable.map((u) => u.file)], [["none"], ["strS", "strC"]]);
+  // 끝남인데 재생되지 않았다고 적힌 시도는 앞뒤가 안 맞아 뺀다
+  const ns = readRows(["doneNotStarted", "readNotConnected", "doneOk"], (f) => JSON.stringify({ study: "T", who: "A", tries: [{ outcome: f === "readNotConnected" ? "read-error" : "done", reason: f === "readNotConnected" ? "read:TypeError" : null, seconds: 1, connected: f !== "readNotConnected", started: f !== "doneNotStarted" }], summary: {} }));
+  assert.deepEqual([ns.rows.map((r) => r.file), ns.unreadable.map((u) => u.file)], [["doneOk"], ["doneNotStarted", "readNotConnected"]]);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));
