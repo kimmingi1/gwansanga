@@ -26,7 +26,9 @@ const doneSeconds = (tries) => {
 /** 결과 복사 하나 → 견줄 숫자. mode가 없으면(이슈 #35 전의 기록) 고개 돌리기로 본다. */
 export function rowOf(report, file = "") {
   const s = report.summary ?? {};
-  const a = report.attempts ?? null;
+  // 시도 목록이 있으면 집계는 늘 그 목록에서 다시 낸다(파일의 attempts는 readRows에서 이것과 맞는지만 본다). 파일의 집계에서
+  // 빠진 필드(stoppedAfterStart 등) 때문에 그 참가자가 지표에서 빠지지 않게(#36 리뷰)
+  const a = Array.isArray(report.tries) && report.tries.length ? attemptSummary(report.tries) : report.attempts ?? null;
   // 시도마다의 시간을 카메라 연결 뒤부터 쟀나(모든 tries에 connectWait가 있음)
   const fromConnect = Array.isArray(report.tries) && report.tries.length > 0 && report.tries.every((t) => t && Number.isFinite(t.connectWait));
   return {
