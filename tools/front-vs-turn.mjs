@@ -197,18 +197,16 @@ function checkNumbers(report) {
       for (const [id, list] of Object.entries(obj ?? {})) if (Array.isArray(list) && list.length > shots) throw new Error(`${where}.${id}의 기록 수(${list.length})가 끝난 촬영 수(${shots})보다 많음`);
     }
   }
-  // 촬영 목록이 있으면 건수의 기준이다: 요약의 runs와 끝난 촬영 수(attempts.done)가 목록 길이와 같아야 한다.
-  // 시험 페이지는 끝난 시도마다 runs에 하나씩 넣고, 풀이 오류는 read-error로 고쳐 적어 runs에 넣지 않는다(#36 리뷰)
-  if (Array.isArray(report.runs)) {
-    const n = report.runs.length;
-    if (report.summary?.runs != null && report.summary.runs !== n) throw new Error(`summary.runs(${report.summary.runs})가 runs 목록 길이(${n})와 다름`);
-    if (report.attempts?.done != null && report.attempts.done !== n) throw new Error(`attempts.done(${report.attempts.done})이 runs 목록 길이(${n})와 다름`);
-    // attempts가 없어도 tries가 있으면 그 끝난 시도 수가 목록 길이와 같아야 한다(#36 리뷰)
-    if (Array.isArray(report.tries)) {
-      const doneTries = report.tries.filter((t) => t && ["done", "time", "cut"].includes(t.outcome)).length;
-      if (doneTries !== n) throw new Error(`tries의 끝난 시도 수(${doneTries})가 runs 목록 길이(${n})와 다름`);
-    }
-  }
+  // 끝난 촬영 수는 어디에 적혀 있든 같아야 한다: runs 목록 길이, summary.runs, attempts.done, tries의 끝난 시도(done, time, cut) 수 가운데
+  // 있는 것끼리 견준다. 시험 페이지는 끝난 시도마다 runs에 하나씩 넣고, 풀이 오류는 read-error로 고쳐 적어 runs에 넣지 않는다.
+  // 목록이 없는 요약 파일도 summary.runs와 attempts.done을 견준다(#36 리뷰)
+  const counts = [
+    ["runs 목록 길이", Array.isArray(report.runs) ? report.runs.length : null],
+    ["summary.runs", report.summary?.runs ?? null],
+    ["attempts.done", report.attempts?.done ?? null],
+    ["tries의 끝난 시도 수", Array.isArray(report.tries) ? report.tries.filter((t) => t && ["done", "time", "cut"].includes(t.outcome)).length : null],
+  ].filter(([, n]) => n != null);
+  for (const [name, n] of counts.slice(1)) if (n !== counts[0][1]) throw new Error(`${name}(${n})가 ${counts[0][0]}(${counts[0][1]})와 다름`);
   // 촬영마다 첫 문장(글자)과 근거 부위(글자 목록)가 있어야 일치율을 낸다: 빠지면 undefined끼리 같다고 셈해 일치율이 부풀므로(#36 리뷰)
   (report.runs ?? []).forEach((r, i) => {
     if (typeof r.headline !== "string") throw new Error(`runs[${i}].headline이 글자가 아님`);
