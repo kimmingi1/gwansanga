@@ -210,6 +210,13 @@ $("repeat").onclick = async () => {
   busy(true);
   shown = null; showPath(); // 앞의 한 번 찍은 풀이 경로를 연속 촬영 결과와 섞어 보이지 않게
   repeating = true; stopClickedAt = null; report = null; $("copy").disabled = true; $("out").textContent = ""; $("summary").textContent = ""; // 앞 사람 결과(report)도 지운다: 늦게 끝난 복사가 다시 띄우지 않게
+  // 결과 전체를 runs와 attempts에서 새로 만든다(촬영마다, 그리고 끝날 때 finally에서). 요약이나 자세 집계에서 오류가 나면
+  // 시도 기록과 촬영 목록만 담고 partial로 표시한다(#36 리뷰)
+  const buildReport = () => {
+    const base = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), study: study(), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), runs: runs.map(({ parts, ...rest }) => rest) };
+    try { return { ...base, summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)) }; }
+    catch (error) { return { ...base, partial: `요약을 만들지 못함(${error?.name ?? "Error"}). 시도 기록과 촬영 목록만 담음` }; }
+  };
   let failure = null; // 오류(콘텐츠를 못 불러옴, 카메라를 못 엶 등)면 그 내용을 남겨 보여 준다
   try {
     let retry = null; // 앞 촬영이 failed였으면 그 이유(첫 촬영이어도 안내하고 기다린다)
@@ -288,7 +295,7 @@ $("repeat").onclick = async () => {
       if (!finished.measurement) break; // 멈춤
       const reading = one.read(finished.measurement);
       runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
-      report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), study: study(), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
+      report = buildReport();
       // 화면에는 진행만 보인다. 부위별 수치와 판정은 동의한 뒤 결과 복사로만 나간다(#36 리뷰)
       $("summary").textContent = `끝난 촬영 ${runs.length}번, 실패 ${attempts.filter((a) => a.outcome === "failed" || a.outcome === "error").length}번. 자세한 결과는 끝난 뒤 동의하고 "결과 복사"로 보냅니다`;
       // 복사는 연속 촬영이 끝난 뒤(finally)에만 켠다: 도중에 복사하면 뒤의 실패와 다시 찍기가 빠진다(#36 리뷰). 멈춤을 누르면 그때까지 것을 복사할 수 있다
@@ -299,8 +306,7 @@ $("repeat").onclick = async () => {
     repeating = false; busy(false);
     // 끝난 뒤에 실패한 시도(다시 찍기를 기다리다 멈춤 등)도 복사 결과에 넣는다(#36 리뷰)
     // 끝난 촬영이 하나도 없어도 시도가 있었으면 실패 기록을 낸다: 실패가 잦은 방식이 비교에서 빠지지 않게(#36 리뷰)
-    if (runs.length) report = { ...report, attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })) };
-    else if (attempts.length) report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), study: study(), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize([]), runs: [] };
+    if (runs.length || attempts.length) report = buildReport();
     // 끝난 촬영이 없을 때 남은 기록이 무엇인지(실패, 카메라 문제, 멈춤)에 맞춰 안내한다(#36 리뷰)
     const leftover = (a) => `끝난 촬영은 없지만 ${[a.failed && "실패", a.connectFailed && "카메라 연결·재생 실패", a.stopped && "중단"].filter(Boolean).join("·") || "시도"} 기록을 "결과 복사"로 보낼 수 있어요`;
     $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : attempts.length ? leftover(attemptSummary(attempts)) : "");
