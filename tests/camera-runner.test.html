@@ -36,11 +36,11 @@
     <li>5번 찍는다. 카메라 화면 위 <b>초록 글씨</b>대로 정면을 보고, 고개를 화면 왼쪽, 오른쪽으로 살짝(15도쯤) 돌린다. 검은 글씨는 고칠 것(더 가까이 등)이다. 촬영 사이 3초는 정면으로.</li>
     <li>끝나면 "결과 복사"를 눌러 받은 사람에게 붙여 보낸다.</li>
   </ol>
-  <b>기록은 동의한 팀원이나 리허설 참가자에게서만 받는다</b>(DECISIONS 7). 관람객에게 부탁하지 않는다. 카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. "결과 복사"에 들어가는 것(복사 단추 옆 칸에 동의해야 복사된다): 날짜, 참가자 기호와 촬영 방식, 연속 촬영을 시작한 시각, 시도마다(차례대로) 끝남·실패·멈춤과 실패 이유, 카메라 연결까지 기다린 시간, 연결 뒤 걸린 시간과 실패 뒤 다시 찍기까지 기다린 시간(tries)과 그 집계(attempts), 촬영마다의 첫 풀이 문장과 근거 부위, 촬영 품질 점수와 안정성 점수, 첫 쓸 만한 장면부터 잰 측정 시간, 부위별 판정(높음·낮음)과 측정값을 기준값에 견준 수치(얼굴 사진이나 좌표는 아님), 고개 각도 구역(정면·왼쪽·오른쪽)마다 얼굴 비율의 평균(고개 보정 전후), 평균 고개 각도(좌우·위아래·기울기)와 장면 수, 시도마다 끝난 종류(실행기 종료·시간 제한·끊김. 실행기 종료라도 구역 목표를 다 채웠다는 뜻은 아니다), 시도마다 구역 목표 장면 수를 다 채웠는지(filled), 카메라가 연결됐는지와 재생이 시작됐는지. 이름은 들어가지 않는다.
+  <b>기록은 동의한 팀원이나 리허설 참가자에게서만 받는다</b>(DECISIONS 7). 관람객에게 부탁하지 않는다. 카메라 영상과 사진은 이 기기 밖으로 나가지 않고 저장되지도 않는다. "결과 복사"에 들어가는 것(복사 단추 옆 칸에 동의해야 복사된다): 날짜, 실험 기호와 참가자 기호와 촬영 방식, 연속 촬영을 시작한 시각, 시도마다(차례대로) 끝남·실패·멈춤과 실패 이유, 카메라 연결까지 기다린 시간, 연결 뒤 걸린 시간과 실패 뒤 다시 찍기까지 기다린 시간(tries)과 그 집계(attempts), 촬영마다의 첫 풀이 문장과 근거 부위, 촬영 품질 점수와 안정성 점수, 첫 쓸 만한 장면부터 잰 측정 시간, 부위별 판정(높음·낮음)과 측정값을 기준값에 견준 수치(얼굴 사진이나 좌표는 아님), 고개 각도 구역(정면·왼쪽·오른쪽)마다 얼굴 비율의 평균(고개 보정 전후), 평균 고개 각도(좌우·위아래·기울기)와 장면 수, 시도마다 끝난 종류(실행기 종료·시간 제한·끊김. 실행기 종료라도 구역 목표를 다 채웠다는 뜻은 아니다), 시도마다 구역 목표 장면 수를 다 채웠는지(filled), 카메라가 연결됐는지와 재생이 시작됐는지. 이름은 들어가지 않는다.
 </div>
 <p style="color:#666;font-size:13px">개발용: 저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 페이지를 열면 모델만 읽고, 카메라는 버튼을 눌러야 켠다.</p>
 <p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
-<p><label>참가자 <input id="who" size="4" placeholder="A" pattern="[A-Za-z0-9]{1,4}" title="이름 대신 영문자나 숫자 1~4글자(예: A, B2). 두 방식의 결과를 짝지을 때만 쓴다"> <small>영문·숫자 1~4글자, 비워 두면 짝짓지 않음</small></label>
+<p><label>실험 <input id="study" size="6" placeholder="R1" pattern="[A-Za-z0-9\-]{1,8}" title="비교 실험(리허설)마다 하나. 같은 실험의 두 방식 결과만 짝짓는다"> <small>리허설마다 하나(예: R1)</small></label> <label>참가자 <input id="who" size="4" placeholder="A" pattern="[A-Za-z0-9]{1,4}" title="이름 대신 영문자나 숫자 1~4글자(예: A, B2). 두 방식의 결과를 짝지을 때만 쓴다"> <small>영문·숫자 1~4글자, 비워 두면 짝짓지 않음</small></label>
   <label>촬영 방식 <select id="mode"><option value="turn">고개 돌리기(지금 방식)</option><option value="front">정면만(이슈 #35 시험)</option></select></label></p>
 <p><b>연속 촬영</b>(같은 사람이 여러 번 연달아 찍어 풀이가 얼마나 같게 나오는지 본다, KNOWN_ISSUES 1):
   <input id="times" type="number" min="2" max="20" value="5" style="width:4em">번
@@ -76,7 +76,7 @@ import { createEngine, loadPartsContent } from "../src/engine/api.js";
 import { prepareCamera, runCamera, cameraDelegate, STRICT, FRONT_ONLY } from "../src/engine/camera-runner.js";
 import { validateMeasurement, TOPICS } from "../src/contract/schema.js";
 import { readingPath, partText } from "../tools/reading-path.mjs";
-import { runOf, summarize, attemptSummary, checkWho, zonesFilled } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary, checkWho, checkStudy, zonesFilled } from "../tools/repeat-summary.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 import { troubleVoice, CAPTURE } from "../src/engine/capture.js";
 
@@ -141,10 +141,12 @@ const busy = (on) => { $("start").disabled = on; $("repeat").disabled = on; $("m
 // 참가자 기호(이슈 #35): 두 방식의 결과를 같은 사람끼리 짝짓는 데만 쓴다. 잘라서 저장하면 다른 사람이 같은 기호가 될 수
 // 있으므로(TEAM1, TEAM2 → TEAM) 자르지 않고, 형식에 안 맞으면 촬영을 시작하지 않는다(checkWho).
 const who = () => checkWho($("who").value).value;
+const study = () => checkStudy($("study").value).value;
 const whoOk = () => {
   const c = checkWho($("who").value);
-  if (!c.ok) $("between").textContent = c.message;
-  return c.ok;
+  const s = checkStudy($("study").value);
+  if (!c.ok || !s.ok) $("between").textContent = (c.ok ? s : c).message;
+  return c.ok && s.ok;
 };
 // 촬영 방식(이슈 #35): 고개 돌리기는 실행기 기본(STRICT), 정면만은 그 위에 FRONT_ONLY를 겹친다. 결과에 mode로 남긴다.
 const mode = () => $("mode").value;
@@ -171,7 +173,7 @@ $("start").onclick = async () => {
       $("out").textContent = JSON.stringify({ outcome, problems: validateMeasurement(measurement), quality: measurement.quality, frames: measurement.frames, seconds: Math.round(measurement.durationMs / 100) / 10, zones: measurement.zones, coverage: measurement.coverage, tier: measurement.context.captureTier, headline: reading.headline, answer: answer.lines.map((l) => l.text) }, null, 2);
       // 한 번만 찍어도 "결과 복사"를 쓸 수 있게(연속 촬영과 같은 모양, 1번짜리)
       const one = runOf({ outcome, measurement }, reading, answer);
-      report = { kind: "single", when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), summary: summarize([one]), runs: [one].map(({ parts, ...rest }) => rest) };
+      report = { kind: "single", when: new Date().toISOString().slice(0, 10), study: study(), who: who(), mode: mode(), summary: summarize([one]), runs: [one].map(({ parts, ...rest }) => rest) };
       $("copy").disabled = false;
       $("between").textContent = `1번 찍음. "결과 복사"로 붙여 넣으세요`;
     }
@@ -283,7 +285,7 @@ $("repeat").onclick = async () => {
       if (!finished.measurement) break; // 멈춤
       const reading = one.read(finished.measurement);
       runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
-      report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
+      report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), study: study(), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
       // 화면에는 진행만 보인다. 부위별 수치와 판정은 동의한 뒤 결과 복사로만 나간다(#36 리뷰)
       $("summary").textContent = `끝난 촬영 ${runs.length}번, 실패 ${attempts.filter((a) => a.outcome === "failed" || a.outcome === "error").length}번. 자세한 결과는 끝난 뒤 동의하고 "결과 복사"로 보냅니다`;
       // 복사는 연속 촬영이 끝난 뒤(finally)에만 켠다: 도중에 복사하면 뒤의 실패와 다시 찍기가 빠진다(#36 리뷰). 멈춤을 누르면 그때까지 것을 복사할 수 있다
@@ -295,7 +297,7 @@ $("repeat").onclick = async () => {
     // 끝난 뒤에 실패한 시도(다시 찍기를 기다리다 멈춤 등)도 복사 결과에 넣는다(#36 리뷰)
     // 끝난 촬영이 하나도 없어도 시도가 있었으면 실패 기록을 낸다: 실패가 잦은 방식이 비교에서 빠지지 않게(#36 리뷰)
     if (runs.length) report = { ...report, attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })) };
-    else if (attempts.length) report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize([]), runs: [] };
+    else if (attempts.length) report = { kind: "repeat", startedAt: sessionStartedAt, when: new Date().toISOString().slice(0, 10), study: study(), who: who(), mode: mode(), attempts: attemptSummary(attempts), tries: attempts.map((a) => ({ ...a })), summary: summarize([]), runs: [] };
     // 끝난 촬영이 없을 때 남은 기록이 무엇인지(실패, 카메라 문제, 멈춤)에 맞춰 안내한다(#36 리뷰)
     const leftover = (a) => `끝난 촬영은 없지만 ${[a.failed && "실패", a.connectFailed && "카메라 연결·재생 실패", a.stopped && "중단"].filter(Boolean).join("·") || "시도"} 기록을 "결과 복사"로 보낼 수 있어요`;
     $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : attempts.length ? leftover(attemptSummary(attempts)) : "");

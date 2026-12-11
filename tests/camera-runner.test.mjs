@@ -9,7 +9,7 @@ import { runCamera, STRICT, FRONT_ONLY, videoFrames } from "../src/engine/camera
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
-import { runOf, summarize, attemptSummary, checkWho, zonesFilled } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary, checkWho, checkStudy, zonesFilled } from "../tools/repeat-summary.mjs";
 import { rowOf, compare } from "../tools/front-vs-turn.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
@@ -433,7 +433,16 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const ok5 = attemptSummary([...Array(5)].map(() => ({ outcome: "done", filled: true, seconds: 5, connected: true, started: true })));
   const bad5 = attemptSummary([...Array(5)].map(() => ({ outcome: "failed", reason: "none", seconds: 5, connected: true, started: true })));
   const ft = compare([rowOf({ who: "P", attempts: ok5, summary: summarize([]) }), rowOf({ who: "P", mode: "front", attempts: bad5, summary: summarize([]) })]);
-  assert.deepEqual([ft.modes.turn.filledPerTry, ft.modes.front.filledPerTry, ft.modes.turn.filledPerTryOf, ft.modes.turn.filledOf], [100, 0, 1, 0]);
+  assert.deepEqual([ft.modes.turn.filledPerTry, ft.modes.front.filledPerTry, ft.modes.turn.filledPerTryOf], [100, 0, 1]);
+  // 한 방식이 모두 실패해도 다른 방식의 끝난 종류와 목표 달성 건수는 든다(모두 실패한 쪽은 0건, 달성률은 null)
+  assert.deepEqual([ft.modes.turn.endings.done, ft.modes.turn.endingsOf, ft.modes.turn.filled, ft.modes.turn.filledOf, ft.modes.turn.filledRate], [5, 5, 5, 5, 100]);
+  assert.deepEqual([ft.modes.front.endingsOf, ft.modes.front.filled, ft.modes.front.filledOf, ft.modes.front.filledRate], [0, 0, 0, null]);
+  // 실험 기호: 같은 참가자 기호라도 다른 실험이면 짝짓지 않는다
+  assert.deepEqual([checkStudy(" r1 ").value, checkStudy("").value, checkStudy("리허설").ok], ["R1", null, false]);
+  const st = compare([rowOf({ study: "R1", who: "A", summary: summarize([]) }, "r1a-turn"), rowOf({ study: "R2", who: "A", mode: "front", summary: summarize([]) }, "r2a-front"), rowOf({ study: "R2", who: "A", summary: summarize([]) }, "r2a-turn"), rowOf({ who: "Q", summary: summarize([]) }, "old")]);
+  assert.deepEqual(st.unpaired.map((u) => u.who).sort(), ["Q", "R1:A"]);
+  assert.deepEqual(st.noStudy, ["old"]);
+  assert.equal(st.perPerson.length, 1);
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const dd = compare([rowOf({ who: "L", attempts: rate, summary: summarize([]) }), rowOf({ who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");

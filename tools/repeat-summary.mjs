@@ -148,6 +148,14 @@ export function checkWho(raw) {
   return { ok: false, value: null, message: "참가자 칸은 이름 대신 영문자나 숫자 1~4글자로 적어 주세요(예: A, B2)" };
 }
 
+/** 비교 실험 기호(예: R1, 1211). 영문·숫자·- 1~8글자, 대문자로. 비우면 null. 같은 참가자 기호를 다른 리허설에서 다시 써도 섞이지 않게 짝짓기에 함께 쓴다. */
+export function checkStudy(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return { ok: true, value: null };
+  if (/^[A-Za-z0-9-]{1,8}$/.test(value)) return { ok: true, value: value.toUpperCase() };
+  return { ok: false, value: null, message: "실험 칸은 영문자, 숫자, - 1~8글자로 적어 주세요(예: R1)" };
+}
+
 /** 측정이 구역마다 목표 장면 수를 다 채웠나. zones: 그 촬영 방식의 구역 설정({ 이름: { frames } }). */
 export function zonesFilled(measurement, zones) {
   return Object.entries(zones).every(([name, z]) => (measurement.zones?.[name] ?? 0) >= z.frames);

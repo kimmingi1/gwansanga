@@ -1,6 +1,6 @@
 // 정면 고정 대 고개 돌리기(이슈 #35): 카메라 시험 페이지 "연속 촬영"의 "결과 복사"를 방식별로 견준다.
 //   node tools/front-vs-turn.mjs <결과.json> [<결과.json> ...]
-// 파일마다 한 참가자(who: 이름 대신 기호)의 한 방식(mode: "turn" | "front")이다.
+// 파일마다 한 참가자(who: 이름 대신 기호)의 한 방식(mode: "turn" | "front")이다. 짝은 같은 실험(study)의 같은 참가자끼리 짓는다.
 // 같은 참가자가 두 방식을 모두 찍은 것만 짝지어 견준다: 참가자 구성이 다르면 그 차이가 방식의 효과처럼 보이므로.
 // 짝이 없거나(한 방식만 있음) 같은 참가자·방식이 두 번 들어온 파일은 견주지 않고 따로 알린다.
 // 견주는 것: 다시 찍었을 때 첫 문장과 근거가 같은 몫(%), 부위 값(z)의 흔들림(단계 단위, 작을수록 좋다),
@@ -30,6 +30,7 @@ export function rowOf(report, file = "") {
   return {
     file,
     who: report.who ?? null,
+    study: report.study ?? null, // 비교 실험 기호. 짝짓기는 실험과 참가자 기호를 함께 본다
     // 연속 촬영("repeat")만 견준다. 한 번 찍기("single")는 시간과 흔들림의 뜻이 달라 뺀다. 옛 결과는 kind가 없어 연속 촬영으로 본다
     kind: report.kind ?? "repeat",
     // 연속 촬영을 시작한 시각(ISO 문자열). 고치기 전 결과에는 페이지 기준 경과 시간(숫자)이 들어간 것이 있어, 날짜가 아니면 버린다
@@ -71,13 +72,16 @@ export function pairUp(rows) {
   const byWho = new Map();
   const noWho = [];
   const single = [];
+  const noStudy = []; // 실험 기호가 없는 파일(옛 결과). 참가자 기호만으로 짝짓는다: 리허설마다 기호를 다시 쓰면 섞일 수 있다
   const badMode = []; // mode가 "turn"도 "front"도 아닌 파일(경로와 값)
   for (const r of rows) {
     if (r.kind === "single") { single.push(r.file); continue; }
     if (!r.who) { noWho.push(r.file); continue; }
     if (r.mode !== "turn" && r.mode !== "front") { badMode.push({ file: r.file, mode: String(r.mode) }); continue; }
-    if (!byWho.has(r.who)) byWho.set(r.who, { turn: [], front: [] });
-    byWho.get(r.who)[r.mode].push(r);
+    if (!r.study) noStudy.push(r.file);
+    const key = r.study ? `${r.study}:${r.who}` : r.who;
+    if (!byWho.has(key)) byWho.set(key, { turn: [], front: [] });
+    byWho.get(key)[r.mode].push(r);
   }
   const pairs = [];
   const unpaired = [];
@@ -87,20 +91,21 @@ export function pairUp(rows) {
     if (turn.length === 1 && front.length === 1) pairs.push({ who, turn: turn[0], front: front[0] });
     else unpaired.push({ who, has: turn.length ? "turn" : "front" });
   }
-  return { pairs, unpaired, duplicate, noWho, single, badMode };
+  return { pairs, unpaired, duplicate, noWho, single, badMode, noStudy };
 }
 
 /** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
-  const { pairs, unpaired, duplicate, noWho, single, badMode } = pairUp(rows);
+  const { pairs, unpaired, duplicate, noWho, single, badMode, noStudy } = pairUp(rows);
   // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서. 시도와 실패는 두 방식 모두 시도 기록이 있는 참가자(withAttempts명)에서만
   // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
   const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
-  const endedPairs = logged.filter((p) => p.turn.endings && p.front.endings && p.turn.done > 0 && p.front.done > 0);
-  const filledPairs = logged.filter((p) => p.turn.filled !== null && p.front.filled !== null && p.turn.done > 0 && p.front.done > 0);
+  // 두 방식 모두 기록이 있고 실제로 찍은(끝남이나 실패, shotPairs) 참가자. 끝난 촬영이 없는 쪽은 0건으로 든다(#36 리뷰)
+  const endedPairs = shotPairs.filter((p) => p.turn.endings && p.front.endings);
+  const filledPairs = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   const modes = {};
   for (const mode of ["turn", "front"]) {
     const mine = pairs.map((p) => p[mode]);
@@ -241,7 +246,7 @@ export function compare(rows) {
   });
   // 먼저 찍은 방식별 사람 수: 한쪽으로 쏠리면 익숙함이 방식의 효과처럼 섞인다
   const orders = { frontFirst: perPerson.filter((x) => x.order === "front-first").length, turnFirst: perPerson.filter((x) => x.order === "turn-first").length, unknown: perPerson.filter((x) => !x.order).length };
-  return { modes, metrics, orders, perPerson, parts, oneSided, unpaired, duplicate, noWho, single, badMode };
+  return { modes, metrics, orders, perPerson, parts, oneSided, unpaired, duplicate, noWho, single, badMode, noStudy };
 }
 
 if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {
