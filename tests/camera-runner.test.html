@@ -289,6 +289,8 @@ $("repeat").onclick = async () => {
     $("copy").disabled = !(runs.length || attempts.length);
   }
 };
+// 동의를 거두면 손으로 복사하라고 보여 준 결과(JSON)를 지운다
+$("consent").onchange = () => { if (!$("consent").checked && $("summary").textContent.startsWith("{")) { $("summary").textContent = ""; $("between").textContent = "동의를 거두어 결과를 지웠습니다"; } };
 $("copy").onclick = async () => {
   // 측정 수치는 동의한 팀원이나 리허설 참가자에게서만 받는다(DECISIONS 7). 확인하고 동의해야 복사한다
   if (!$("consent").checked) { $("between").textContent = "결과 복사 전에: 안내의 복사 항목을 확인하고 동의 칸에 표시해 주세요"; return; }
@@ -298,7 +300,7 @@ $("copy").onclick = async () => {
     await navigator.clipboard.writeText(text);
     if (report === mine) $("between").textContent = "복사했습니다. 받는 사람에게 붙여 보내세요";
   } catch {
-    if (report !== mine) return; // 앞 사람의 결과를 새 촬영 화면에 다시 띄우지 않게
+    if (report !== mine || !$("consent").checked) return; // 앞 사람의 결과나, 기다리는 사이 동의를 거둔 결과를 띄우지 않게
     // 휴대폰 브라우저에서 자동 복사가 막히면 전체를 보여 주고 손으로 복사하게 한다
     $("summary").textContent = text;
     $("between").textContent = "자동 복사가 안 됩니다. 아래 글을 길게 눌러 전부 선택해 복사하세요";
