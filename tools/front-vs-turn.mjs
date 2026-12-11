@@ -110,7 +110,7 @@ export function compare(rows) {
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
   // 시도 기록은 있지만 한 방식에서 끝남도 실패도 없어 비교(실패율, 목표 달성, 시간)에서 빠진 참가자와 그 까닭(#36 리뷰).
   // 찍다가 포기(stoppedAfterStart)가 잦은 방식이 완료한 사람 위주로만 남지 않게 따로 보인다
-  const side = (r) => ({ done: r.done, failed: r.failed, stopped: r.stopped, stoppedAfterStart: r.stoppedAfterStart, stoppedUnknown: r.stoppedUnknown, connectFailed: r.connectFailed });
+  const side = (r) => ({ done: r.done, failed: r.failed, stopped: r.stopped, stoppedAfterStart: r.stoppedAfterStart, stoppedUnknown: r.stoppedUnknown, readFailed: r.readFailed, connectFailed: r.connectFailed });
   const excluded = logged.filter((p) => !shotPairs.includes(p)).map((p) => ({ study: p.study, who: p.who, turn: side(p.turn), front: side(p.front) }));
   // 시작한 촬영(끝남, 실패, 재생 뒤 멈춤)이 두 방식 모두 있고 재생 뒤 멈춤 기록이 있는 참가자: 찍다가 포기도 분모에 넣은 완료율용(#36 리뷰)
   // 시작한 촬영: 끝남, 실패, 재생 뒤 멈춤, 풀이 오류(측정까지는 갔다)

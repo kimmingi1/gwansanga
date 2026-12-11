@@ -451,7 +451,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const quit = attemptSummary([{ outcome: "stopped", seconds: 8, connected: true, started: true }, { outcome: "stopped", seconds: 0, connected: false, started: false }]);
   assert.deepEqual([quit.stopped, quit.stoppedAfterStart], [2, 1]);
   const qq = compare([rowOf({ study: "T", who: "Q", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "Q", mode: "front", attempts: quit, summary: summarize([]) })]);
-  assert.deepEqual(qq.excluded, [{ study: "T", who: "Q", turn: { done: 5, failed: 0, stopped: 0, stoppedAfterStart: 0, stoppedUnknown: 0, connectFailed: 0 }, front: { done: 0, failed: 0, stopped: 2, stoppedAfterStart: 1, stoppedUnknown: 0, connectFailed: 0 } }]);
+  assert.deepEqual(qq.excluded, [{ study: "T", who: "Q", turn: { done: 5, failed: 0, stopped: 0, stoppedAfterStart: 0, stoppedUnknown: 0, readFailed: 0, connectFailed: 0 }, front: { done: 0, failed: 0, stopped: 2, stoppedAfterStart: 1, stoppedUnknown: 0, readFailed: 0, connectFailed: 0 } }]);
   assert.equal(qq.modes.front.stoppedAfterStart, 1);
   // 찍다가 포기도 분모에 넣은 완료율: 고개 돌리기 5번 완료 100%, 정면은 재생 뒤 멈춤 1번뿐이라 0%
   assert.deepEqual([qq.modes.turn.donePerStart, qq.modes.front.donePerStart, qq.modes.front.donePerStartOf], [100, 0, 1]);
@@ -471,6 +471,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 풀이 오류도 시작한 촬영에 든다: 끝남 1, 풀이 오류 1 → 완료율 50%
   const rr2 = compare([rowOf({ study: "T", who: "Y", attempts: re, summary: summarize([]) }), rowOf({ study: "T", who: "Y", mode: "front", attempts: re, summary: summarize([]) })]);
   assert.equal(rr2.modes.turn.donePerStart, 50);
+  // 풀이 오류만 남은 방식은 비교에서 빠지고 excluded에 그 까닭이 보인다
+  const onlyRe = attemptSummary([{ outcome: "read-error", reason: "read:TypeError", seconds: 6, started: true }]);
+  const ex = compare([rowOf({ study: "T", who: "Z", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "Z", mode: "front", attempts: onlyRe, summary: summarize([]) })]);
+  assert.equal(ex.excluded[0].front.readFailed, 1);
   // 이 필드들이 없는 더 옛 결과는 멈춤 전부가 모름
   assert.equal(rowOf({ attempts: { tried: 2, done: 0, failed: 0, stopped: 2 }, summary: {} }).stoppedUnknown, 2);
   // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다
