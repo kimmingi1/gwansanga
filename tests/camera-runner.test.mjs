@@ -396,6 +396,10 @@ test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 �
   assert.equal(rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }, { outcome: "failed", seconds: 3 }, { outcome: "done", seconds: 11 }] }).secondsDone, 10, "끝난 촬영의 시간은 연결 뒤부터 잰 tries로");
   const mixed = compare([rowOf({ who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] })]);
   assert.deepEqual(mixed.metrics.secondsDone, { pairs: 0, turn: null, front: null }, "시간을 잰 시작점이 다르면 견주지 않는다");
+  // 흔들림도 같은 횟수로: 돌리기는 5번째에서만 튐, 정면만은 2번 → 앞 2번끼리 견주면 둘 다 0
+  const zRun = (z) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds: 5, headline: "가", evidence: [], names: {}, parts: { eyeSize: { dir: "high", z } } });
+  const e = compare([rowOf({ who: "E", summary: summarize([1, 1, 1, 1, 3].map(zRun)) }), rowOf({ who: "E", mode: "front", summary: summarize([1, 1].map(zRun)) })]);
+  assert.deepEqual([e.metrics.spread.turn, e.metrics.spread.front, e.parts[0].turn], [0, 0, 0], "흔들림은 적은 쪽 횟수로 맞춘다");
   assert.equal(old.perPerson[0].order, null, "날짜가 아닌 시작 시각(고치기 전 결과)으로 순서를 정하지 않는다");
 });
 
@@ -414,7 +418,7 @@ test("참가자 기호: 영문·숫자 1~4글자만 받고 자르지 않는다(T
   assert.deepEqual(checkWho(" b2 "), { ok: true, value: "B2" });
   assert.deepEqual(checkWho(""), { ok: true, value: null });
   for (const bad of ["TEAM1", "홍길동", "A B", "A-1"]) assert.equal(checkWho(bad).ok, false, bad);
-  assert.deepEqual(summarize([]).spread, { mean: null, byPart: {} }, "빈 요약도 만들 수 있다(실패만 있는 복사 결과)");
+  assert.deepEqual(summarize([]).spread, { mean: null, byPart: {}, zs: {} }, "빈 요약도 만들 수 있다(실패만 있는 복사 결과)");
 });
 
 test("연속 촬영: 같은 얼굴을 여러 번 찍으면 첫 문장과 근거가 모두 같다고 센다", async () => {

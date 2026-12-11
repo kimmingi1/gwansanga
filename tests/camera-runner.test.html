@@ -153,7 +153,7 @@ $("start").onclick = async () => {
   if (!whoOk()) return;
   $("consent").checked = false; // 결과 공유 동의는 촬영마다 다시 받는다(앞 사람의 동의로 다음 사람 결과를 복사하지 않게)
   busy(true);
-  $("outcome").textContent = "-"; $("out").textContent = "";
+  $("outcome").textContent = "-"; $("out").textContent = ""; $("summary").textContent = ""; // 앞 사람의 결과(자동 복사가 막혀 보여 준 것 포함)를 지운다
   report = null; $("copy").disabled = true; // 앞 촬영 결과를 이번 것으로 잘못 복사하지 않게
   shown = null; showPath();
   voice = troubleVoice();

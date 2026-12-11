@@ -40,17 +40,25 @@ const mostOf = (keys) => {
  * 같은 사람을 다시 찍었을 때 값이 얼마나 흔들리는지를 촬영 방식끼리 견주는 데 쓴다(이슈 #35: 정면 고정 대 고개 돌리기).
  * 두 번 넘게 잰 부위만. mean은 그 부위들의 평균.
  */
+/** 표본 표준편차(값이 2개 넘을 때), 소수 둘째 자리. 아니면 null. */
+export function sdOf(zs) {
+  if (zs.length < 2) return null;
+  const mean = zs.reduce((a, b) => a + b, 0) / zs.length;
+  return Math.round(100 * Math.sqrt(zs.reduce((a, z) => a + (z - mean) ** 2, 0) / (zs.length - 1))) / 100;
+}
+
 export function spreadOf(runs) {
   const ids = [...new Set(runs.flatMap((r) => Object.keys(r.parts ?? {})))].sort();
   const byPart = {};
+  const zsByPart = {}; // 부위마다 찍은 차례대로의 z. 방식끼리 같은 횟수로 맞춰 견줄 때 쓴다(이슈 #35)
   for (const id of ids) {
     const zs = runs.map((r) => r.parts?.[id]?.z).filter(Number.isFinite);
     if (zs.length < 2) continue;
-    const mean = zs.reduce((a, b) => a + b, 0) / zs.length;
-    byPart[id] = Math.round(100 * Math.sqrt(zs.reduce((a, z) => a + (z - mean) ** 2, 0) / (zs.length - 1))) / 100;
+    byPart[id] = sdOf(zs);
+    zsByPart[id] = zs;
   }
   const values = Object.values(byPart);
-  return { mean: values.length ? Math.round((100 * values.reduce((a, b) => a + b, 0)) / values.length) / 100 : null, byPart };
+  return { mean: values.length ? Math.round((100 * values.reduce((a, b) => a + b, 0)) / values.length) / 100 : null, byPart, zs: zsByPart };
 }
 
 /**

@@ -9,7 +9,7 @@
 // 사진이나 영상은 받지 않는다.
 
 import { readFileSync } from "node:fs";
-import { sameRate } from "./repeat-summary.mjs";
+import { sameRate, sdOf } from "./repeat-summary.mjs";
 
 const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : null);
 /** 두 값이 모두 숫자일 때만 b - a, 아니면 null(없는 값을 0으로 빼지 않게). */
@@ -42,6 +42,7 @@ export function rowOf(report, file = "") {
     headlines: Array.isArray(report.runs) ? report.runs.map((r) => r.headline) : null,
     evidences: Array.isArray(report.runs) ? report.runs.map((r) => (r.evidence ?? []).join(",")) : null,
     spreadByPart: s.spread?.byPart ?? {},
+    spreadZs: s.spread?.zs ?? null, // 부위마다 차례대로의 z(옛 결과에는 없다)
     // 모든 부위의 판정 반전(flipsOf). 옛 결과에는 없다
     flips: s.flips ?? null,
     // 시도 기록(실패와 다시 찍기)은 연속 촬영 결과에만 있다. 단일 촬영과 옛 결과는 null이고, 실패를 0으로 세지 않는다
@@ -111,10 +112,31 @@ export function compare(rows) {
     .map((p) => { const r = p.turn.attempts ? p.turn : p.front; return { who: p.who, mode: r.mode, tried: r.tried, failed: r.failed, reasons: r.reasons }; });
   // 흔들림은 참가자마다 두 방식 모두에서 잰 부위만으로 평균 낸다(한쪽에만 있는 부위가 그 방식을 안정적으로 보이게 하지 않게).
   // 공통 부위가 없으면 그 참가자의 흔들림은 null
+  // 부위마다 두 방식의 측정 횟수 중 적은 쪽(앞에서부터)으로 맞춰 표준편차를 다시 낸다(뒤 촬영에서만 튄 값이 그 방식에만 들지 않게).
+  // 차례대로의 z가 없는 옛 결과는 두 방식의 끝난 촬영 수가 같을 때만 요약값을 쓴다
+  const partSpreads = (p) => {
+    const out = {};
+    const tz = p.turn.spreadZs, fz = p.front.spreadZs;
+    if (tz && fz) {
+      for (const id of Object.keys(tz)) {
+        if (!fz[id]) continue;
+        const n = Math.min(tz[id].length, fz[id].length);
+        const t = sdOf(tz[id].slice(0, n)), f = sdOf(fz[id].slice(0, n));
+        if (Number.isFinite(t) && Number.isFinite(f)) out[id] = { turn: t, front: f };
+      }
+    } else if (p.turn.runs === p.front.runs) {
+      for (const [id, t] of Object.entries(p.turn.spreadByPart)) {
+        const f = p.front.spreadByPart[id];
+        if (Number.isFinite(t) && Number.isFinite(f)) out[id] = { turn: t, front: f };
+      }
+    }
+    return out;
+  };
+  const spreads = new Map(pairs.map((p) => [p, partSpreads(p)]));
   const common = (p) => {
-    const ids = Object.keys(p.turn.spreadByPart).filter((id) => Number.isFinite(p.turn.spreadByPart[id]) && Number.isFinite(p.front.spreadByPart[id]));
+    const ids = Object.keys(spreads.get(p));
     if (!ids.length) return { turn: null, front: null, parts: 0 };
-    return { turn: mean(ids.map((id) => p.turn.spreadByPart[id])), front: mean(ids.map((id) => p.front.spreadByPart[id])), parts: ids.length };
+    return { turn: mean(ids.map((id) => spreads.get(p)[id].turn)), front: mean(ids.map((id) => spreads.get(p)[id].front)), parts: ids.length };
   };
   const shared = new Map(pairs.map((p) => [p, common(p)]));
   // 평균 내는 지표는 지표마다 두 방식 모두에 값이 있는 참가자만 쓴다(한쪽만 빠진 사람이 평균을 기울이지 않게). pairs: 그 사람 수
@@ -171,9 +193,7 @@ export function compare(rows) {
   // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)
   const byPart = {};
   for (const p of pairs) {
-    for (const [id, t] of Object.entries(p.turn.spreadByPart)) {
-      const f = p.front.spreadByPart[id];
-      if (!Number.isFinite(t) || !Number.isFinite(f)) continue;
+    for (const [id, { turn: t, front: f }] of Object.entries(spreads.get(p))) {
       (byPart[id] ??= { turn: [], front: [] }).turn.push(t);
       byPart[id].front.push(f);
     }
