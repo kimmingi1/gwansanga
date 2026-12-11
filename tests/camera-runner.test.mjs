@@ -439,6 +439,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   assert.deepEqual(bm.unpaired, [{ who: "N", has: "turn" }]);
   const hh = compare([rowOf({ who: "H", attempts: h, summary: summarize([]) }), rowOf({ who: "H", mode: "front", attempts: attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([hh.modes.turn.filled, hh.modes.turn.filledOf, hh.modes.front.filled, hh.modes.front.filledOf], [1, 2, 1, 1]);
+  assert.deepEqual([hh.modes.turn.filledRate, hh.modes.front.filledRate, hh.modes.turn.endings.done], [50, 100, 2], "끝난 종류 done은 2지만 구역 목표 달성은 50%");
   const ii = compare([rowOf({ who: "I", attempts: h, summary: summarize([]) }), rowOf({ who: "I", mode: "front", attempts: attemptSummary([{ outcome: "done", seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([ii.modes.turn.filled, ii.modes.turn.filledOf], [0, 0], "한쪽에만 filled가 있으면 목표 달성 비교에서 뺀다");
   const noEnd = { ...attemptSummary([{ outcome: "done", seconds: 5 }]) }; delete noEnd.endings;

@@ -131,7 +131,8 @@ export function attemptSummary(list) {
   const reasons = {};
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
   const r1 = (x) => Math.round(x * 10) / 10;
-  // 끝난 것의 종류: done(목표를 다 채움), time(시간 제한), cut(끊음). 풀이는 셋 다 만들지만 목표를 채운 몫은 done만
+  // 끝난 것의 종류(종료 유형): done(실행기가 다 모았다고 끝냄), time(시간 제한), cut(끊음). 풀이는 셋 다 만든다.
+  // done은 방향 대기 한도로도 되므로 구역 목표 달성은 아래 filled로 따로 센다
   const endings = { done: 0, time: 0, cut: 0 };
   for (const a of done) endings[a.outcome] += 1;
   // 목표 달성: 끝난 것 가운데 구역마다 목표 장면 수를 다 채운 것(filled). 기록이 없는 시도가 있으면 null

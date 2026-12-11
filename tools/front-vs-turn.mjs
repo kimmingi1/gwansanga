@@ -112,13 +112,16 @@ export function compare(rows) {
       tried: both.reduce((a, r) => a + r.tried, 0),
       failed: both.reduce((a, r) => a + r.failed, 0),
       reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
-      // 끝난 촬영이 목표를 다 채웠나(done) 시간 제한(time)이나 끊김(cut)으로 모은 데까지 썼나. 두 방식 모두 종류 기록이 있는 참가자만
+      // 끝난 종류: 실행기가 다 모았다고 끝냄(done), 시간 제한(time), 끊김(cut). done은 종료 유형일 뿐 구역 목표 달성이 아니다
+      // (방향 대기 한도로도 done이 된다. 달성은 아래 filledRate). 두 방식 모두 종류 기록이 있는 참가자만
       endings: endedPairs.reduce((acc, p) => { for (const [k, v] of Object.entries(p[mode].endings)) acc[k] = (acc[k] ?? 0) + v; return acc; }, { done: 0, time: 0, cut: 0 }),
       endingsOf: endedPairs.reduce((a, p) => a + p[mode].done, 0), // 위에 든 끝난 촬영 수
       // 구역 목표를 다 채운 수와, 그것을 셀 수 있었던 끝난 촬영 수(filledOf). done이어도 방향 대기 한도로 끝났으면 못 채운 것이다.
       // 두 방식 모두 filled 기록이 있는 참가자만(같은 사람 집합)
       filled: filledPairs.reduce((a, p) => a + p[mode].filled, 0),
       filledOf: filledPairs.reduce((a, p) => a + p[mode].done, 0),
+      // 구역 목표 달성률(%) = filled / filledOf
+      filledRate: (() => { const d = filledPairs.reduce((a, p) => a + p[mode].done, 0); return d ? round((100 * filledPairs.reduce((a, p) => a + p[mode].filled, 0)) / d, 1) : null; })(),
       // 실패율: 실제로 끝났거나(done) 실패한(failed) 촬영만을 분모로(연결 실패와 멈춤은 뺀다). 두 방식 모두 그런 촬영이 있는
       // 참가자만(한쪽에서 권한을 거부해 못 찍은 사람이 다른 쪽 실패율에만 들지 않게). tried는 전체 시도 수로 그대로
       failRate: (() => { const d = shotPairs.reduce((x, p) => x + p[mode].done + p[mode].failed, 0); return d ? round((100 * shotPairs.reduce((x, p) => x + p[mode].failed, 0)) / d, 1) : null; })(),
