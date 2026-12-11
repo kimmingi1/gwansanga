@@ -8,6 +8,7 @@ import { createEngine, loadPartsContent, CALIBRATION_VERSION, prepareCamera, run
 import * as cameraRunner from "../src/engine/camera-runner.js";
 import { canonicalPoints } from "../src/engine/pose.js";
 import { computeFrontFeatures, LANDMARK } from "../src/engine/features.js";
+import { CALIBRATION } from "../src/engine/calibration.js";
 import { TOPICS as SCREEN_TOPICS } from "../public/js/config.js";
 import { TOPICS, TOPIC_IDS, plainText, validateMeasurement, validateReading, validateUtterance } from "../src/contract/schema.js";
 import { MESSAGES, message, validateMessage } from "../src/contract/events.js";
@@ -186,6 +187,53 @@ test("다른 창에서 받은 풀이(복제본)로도 답을 만든다", () => {
   const copy = JSON.parse(JSON.stringify(engine.read(measureCanonical(engine).finish())));
   const u = engine.answer(copy, "character");
   assert.deepEqual(validateUtterance(u, copy), []);
+});
+
+/** 여러 부위가 두드러지는 얼굴의 풀이(기준값에서 2.2단계씩 이쪽저쪽으로). */
+function distinctReading(engine) {
+  const sign = [1, -1, 1, 1, -1, 1, -1, -1];
+  const values = Object.fromEntries(Object.entries(CALIBRATION).map(([k, c], i) => [k, c.center + sign[i % 8] * 2.2 * c.scale]));
+  return engine.read({ id: "m-distinct", values, quality: { score: 0.8 } });
+}
+
+test("부위마다 말로 하는 근거 한 줄(spoken)이 있고 수치가 없다", () => {
+  const engine = createEngine({ content, random: fixed });
+  for (const reading of [engine.read(measureCanonical(engine).finish()), distinctReading(engine)]) {
+    assert.deepEqual(validateReading(reading), []);
+    for (const p of reading.parts) {
+      assert.equal(typeof p.spoken, "string", p.id);
+      assert.ok(!/[0-9]/.test(p.spoken), `${p.id}: ${p.spoken}`);
+      assert.ok(!/[()]/.test(p.spoken), `괄호는 소리로 읽기 어렵다: ${p.spoken}`);
+      assert.ok(p.spoken.includes(p.name.replace(/\s*\([^)]*\)/g, "").replace(/(넓|좁)음$/, "")), `부위 이름을 말한다: ${p.spoken}`);
+    }
+  }
+  assert.deepEqual(validateReading({ ...distinctReading(engine), parts: [{ ...distinctReading(engine).parts[0], spoken: "83%야" }] }).filter((x) => x.endsWith("spoken")).length, 1, "수치가 든 spoken은 검사에 걸린다");
+});
+
+test("이어 묻기: exclude로 이미 말한 근거를 빼고, 남은 게 없으면 exhausted", () => {
+  const engine = createEngine({ content, random: fixed });
+  const reading = distinctReading(engine);
+  for (const topic of TOPIC_IDS) {
+    const first = engine.answer(reading, topic);
+    assert.equal(first.exhausted, false, "exclude가 없으면 늘 false");
+    let said = [...first.evidence];
+    let last = first;
+    for (let k = 0; k < 30 && !last.exhausted; k += 1) {
+      last = engine.answer(reading, topic, { exclude: said });
+      assert.deepEqual(validateUtterance(last, reading), [], topic);
+      assert.ok(!last.evidence.some((id) => said.includes(id)), `${topic}: 뺀 부위를 다시 말하지 않는다 ${last.evidence}`);
+      said = [...said, ...last.evidence];
+    }
+    assert.equal(last.exhausted, true, `${topic}: 결국 말할 부위가 남지 않는다`);
+    assert.deepEqual(last.evidence, []);
+    assert.ok(last.lines.length > 0 && last.speech.length > 0, "그래도 말은 한다");
+  }
+  // 모르는 id는 무시하고, 목록이 아니면 거절한다
+  assert.equal(engine.answer(reading, "money", { exclude: ["nothing"] }).exhausted, false);
+  assert.throws(() => engine.answer(reading, "money", { exclude: "eyeSize" }), /exclude/);
+  // exhausted가 참인데 근거가 있으면 검사에 걸린다
+  const u = engine.answer(reading, "money");
+  assert.deepEqual(validateUtterance({ ...u, exhausted: true }, reading), ["exhausted"]);
 });
 
 test("모르는 주제는 거절한다", () => {

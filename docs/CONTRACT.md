@@ -47,7 +47,7 @@ const engine = createEngine({ content: await loadPartsContent(), address: "손�
 | `session.done`, `.progress`, `.nextZone`, `.frames`, `.tier` | | 다 모였는지, 0..1, 다음 방향, 받은 프레임 수, 조건을 늦춘 단계(0, 1, 2) |
 | `session.finish()` | | Measurement |
 | `engine.read(measurement, { age })` | `age`: 20, 30, 40, 50 또는 null | Reading |
-| `engine.answer(reading, topic)` | 주제 id | Utterance |
+| `engine.answer(reading, topic, { exclude })` | 주제 id. `exclude`(없어도 된다): 이미 말한 근거 부위 id 목록(앞선 답들의 `evidence`). 이어 물을 때 같은 부위를 되풀이하지 않게 한다 | Utterance |
 
 `done`이 참이 되면 부르는 쪽이 `finish()`한다. 시간 제한(`public/js/config.js`의 `measureHardLimitMs`)이 지나면 다 안 모였어도 `finish()`할 수 있다. 그때는 `quality`가 낮게 나온다.
 
@@ -144,7 +144,8 @@ if (outcome === "failed") { /* measureFailed: reason으로 다시 찍자고 안�
 | `reliability` | `"medium"` | 이 비율을 얼마나 믿을 수 있나(랜드마크 특성, `calibration.js`) |
 | `confidence` | `0.75` | **이 부위 판정의 신뢰도** 0..1 = 비율 신뢰도 × 측정 신뢰도 × (경계 근처면 0.6) |
 | `nearBoundary` | `false` | 보통과 한쪽의 경계(0.5단계) 근처인가. 참이면 단정하지 말 것(KNOWN_ISSUES 1) |
-| `sentence` | `"턱 너비가 광대 너비의 83%입니다. 보통은 80%쯤입니다."` | 근거 문장 |
+| `sentence` | `"턱 너비가 광대 너비의 83%입니다. 보통은 80%쯤입니다."` | 근거 문장. **잰 수치가 들어 있어 말로 읽지 않는다**(화면에만, DECISIONS 7) |
+| `spoken` | `"턱 폭을 재 보니 꽤 넓고 각진 턱이야."` | **말로 하는 근거 한 줄**(수치 없음, 관상가 말투). "왜 그렇게 봐요?"에 이것을 말하고 수치는 분석 화면에 `display`, `typical`로 보인다. 보통(`middle`) 부위는 "여느 사람들과 크게 다르지 않아."가 붙는다 |
 | `gist`, `readings` | | 한 줄 요약, 모아 온 원문 풀이 `{text, domain}` |
 | `draw` | `[["jawLeft","jawRight"], …]` | 얼굴 그림에 그을 선(랜드마크 이름 쌍, `features.js` LANDMARK) |
 
@@ -162,6 +163,9 @@ if (outcome === "failed") { /* measureFailed: reason으로 다시 찍자고 안�
 | `speech` | 모든 줄의 `text`를 이은 것 |
 | `evidence` | 답 전체의 근거 부위 id |
 | `memo` | 짧은 요약 말(카드, 자막용) |
+| `exhausted` | `exclude`로 부위를 뺐더니 이 주제에서 말할 부위가 하나도 남지 않았는가. 참이면 답은 부위 없이 하는 말(두드러진 곳이 없는 얼굴과 같은 말)이고 `evidence`가 비어 있다. 캐릭터는 "그 얘긴 다 했구먼" 같은 상황 대사로 넘어가거나 다른 주제를 권하면 된다. `exclude`를 주지 않으면 늘 `false` |
+
+**이어 묻기(`exclude`).** 같은 측정에 같은 주제나 다른 주제를 이어 물을 때, 앞선 답들의 `evidence`를 모아 `exclude`로 넘기면 그 부위는 말하지 않는다. 뺀 부위는 그 답 안의 모든 곳(첫 문장의 부위, 주제별 부위, 조심할 점, 인연의 짝 부위)에서 빠진다. 말할 부위가 남지 않으면 예전 근거로 돌아가지 않고 `exhausted: true`로 알린다: 같은 근거를 다시 말할지는 캐릭터 쪽이 정한다(그때는 `exclude` 없이 다시 부르면 된다). 사람이 바뀌면(새 측정) 모은 목록을 비운다. 모르는 id는 무시한다.
 
 주제 id: `character`(성격), `money`(재물), `love`(사랑), `timing`(시기), `bond`(인연). `public/js/config.js`의 TOPICS와 같다. 엔진 안쪽 이름(`self`, `work`, `time`)은 밖으로 내보내지 않는다.
 
