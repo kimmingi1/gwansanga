@@ -181,7 +181,8 @@ $("start").onclick = async () => {
 };
 let repeating = false;
 let stopClickedAt = null; // 멈춤을 누른 때(performance.now). 기다리던 시간을 멈춘 때까지만 세려고
-$("stop").onclick = () => { stopClickedAt = performance.now(); repeating = false; run?.stop(); cue("", false); };
+$("stop").onclick = () => { stopClickedAt ??= performance.now(); // 처음 누른 때
+  repeating = false; run?.stop(); cue("", false); };
 
 // 연속 촬영: 풀이 문장 고르기(random)를 매번 같은 씨앗으로 두어, 달라지는 것은 측정값 때문인 것만 남긴다.
 const seeded = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -217,11 +218,14 @@ $("repeat").onclick = async () => {
       // 실패 뒤 다시 찍기까지 기다린 시간은 그 실패한 시도에 붙인다(retryWait): 실패가 잦은 방식의 대기 비용(#36 리뷰).
       // 끝난 촬영 사이의 쉼은 방식과 상관없으므로 세지 않는다
       // 기다리는 중에 멈췄어도 멈춘 때까지 기다린 시간은 그 실패의 비용이다(실패가 잦아 그만둔 방식이 짧아 보이지 않게)
-      if (retry && attempts.length) attempts[attempts.length - 1].retryWait = Math.round(((repeating ? performance.now() : stopClickedAt ?? performance.now()) - waitFrom) / 100) / 10;
+      // 대기는 다음 runCamera 바로 앞(콘텐츠 불러오기까지 포함)에서 확정한다. 그 전에 멈추면 처음 멈춘 때까지(#36 리뷰)
+      const failedTry = retry && attempts.length ? attempts[attempts.length - 1] : null;
+      const settle = () => { if (failedTry) failedTry.retryWait = Math.round(((repeating ? performance.now() : stopClickedAt ?? performance.now()) - waitFrom) / 100) / 10; };
       retry = null;
-      if (!repeating) break; // 기다리는 중에 멈춤을 눌렀다
+      if (!repeating) { settle(); break; } // 기다리는 중에 멈춤을 눌렀다
       $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
       const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
+      settle();
       if (!repeating) break;
       voice = troubleVoice();
       // 이 실행의 스트림이 video에 붙으면(onStream: 권한을 허용함) 권한 안내를 거두고 얼굴 대기 타이머를 건다.
