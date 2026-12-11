@@ -453,6 +453,13 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const qq = compare([rowOf({ study: "T", who: "Q", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "Q", mode: "front", attempts: quit, summary: summarize([]) })]);
   assert.deepEqual(qq.excluded, [{ study: "T", who: "Q", turn: { done: 5, failed: 0, stopped: 0, stoppedAfterStart: 0, connectFailed: 0 }, front: { done: 0, failed: 0, stopped: 2, stoppedAfterStart: 1, connectFailed: 0 } }]);
   assert.equal(qq.modes.front.stoppedAfterStart, 1);
+  // started 기록이 없는 옛 결과의 멈춤은 재생 여부를 모름으로 따로
+  const oldStop = attemptSummary([{ outcome: "stopped", seconds: 3 }, { outcome: "done", seconds: 5 }]);
+  const os = compare([rowOf({ study: "T", who: "U", attempts: oldStop, summary: summarize([]) }), rowOf({ study: "T", who: "U", mode: "front", attempts: quit, summary: summarize([]) })]);
+  assert.deepEqual([os.modes.turn.stoppedAfterStart, os.modes.turn.stoppedUnknown, os.modes.front.stoppedAfterStart, os.modes.front.stoppedUnknown], [0, 1, 1, 0]);
+  // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다
+  const same = compare([rowOf({ study: "T", who: "V", startedAt: "2026-12-11T09:00:00Z", summary: summarize([]) }), rowOf({ study: "T", who: "V", mode: "front", startedAt: "2026-12-11T09:00:00Z", summary: summarize([]) })]);
+  assert.deepEqual(same.orders, { frontFirst: 0, turnFirst: 0, unknown: 1 });
   assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
   // 권한 거부로 끝난 촬영이 0인 쪽이 있으면 목표 달성과 끝난 종류에서도 뺀다
   const deniedF = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false, filled: null }]);

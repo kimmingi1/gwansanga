@@ -152,8 +152,9 @@ export function compare(rows) {
       connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
       stopped: both.reduce((a, r) => a + r.stopped, 0),
-      // 재생 뒤 멈춤(찍다가 포기). started 기록이 없는 결과는 0으로 더한다
+      // 재생 뒤 멈춤(찍다가 포기)은 확인된 것만 더하고, started 기록이 없어 재생 여부를 모르는 결과의 멈춤은 stoppedUnknown으로 따로
       stoppedAfterStart: both.reduce((a, r) => a + (r.stoppedAfterStart ?? 0), 0),
+      stoppedUnknown: both.filter((r) => r.stoppedAfterStart === null).reduce((a, r) => a + r.stopped, 0),
       stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),
     };
   }
@@ -251,8 +252,9 @@ export function compare(rows) {
   // 참가자마다 정면만이 더 흔들렸나(+) 덜 흔들렸나(-)
   const perPerson = pairs.map((p) => {
     const s = shared.get(p);
-    // 어느 방식을 먼저 찍었나(시작 시각으로). 시각이 없으면 null
-    const order = p.turn.startedAt && p.front.startedAt ? (Date.parse(p.front.startedAt) < Date.parse(p.turn.startedAt) ? "front-first" : "turn-first") : null;
+    // 어느 방식을 먼저 찍었나(시작 시각으로). 시각이 없거나 같으면 알 수 없음(null)
+    const tf = p.turn.startedAt && p.front.startedAt ? Date.parse(p.front.startedAt) - Date.parse(p.turn.startedAt) : 0;
+    const order = tf < 0 ? "front-first" : tf > 0 ? "turn-first" : null;
     return { study: p.study, who: p.who, order, commonParts: s.parts, spreadDiff: diffOf(s.turn, s.front), secondsDiff: diffOf(p.turn.secondsWithFailures, p.front.secondsWithFailures, 1) };
   });
   // 먼저 찍은 방식별 사람 수: 한쪽으로 쏠리면 익숙함이 방식의 효과처럼 섞인다
