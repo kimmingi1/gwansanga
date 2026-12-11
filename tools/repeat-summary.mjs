@@ -114,10 +114,12 @@ export function summarize(runs) {
  *  totalSeconds와 secondsPerDone(끝난 것과 실패한 것의 시간)에는 넣지 않는다. 카메라 연결까지 기다린 시간(connectWait,
  *  권한 허용 대기)도 방식의 비용이 아니므로 connectWaitSeconds로 따로 두고 넣지 않는다. */
 export function attemptSummary(list) {
-  // 카메라가 연결되지 못한 채 실패나 오류로 끝난 시도(connected: false, 권한 거부나 카메라 없음)는 촬영 방식의 실패와 따로 센다
+  // 촬영을 시작하지 못한 채 실패나 오류로 끝난 시도는 촬영 방식의 실패와 따로 센다(connectFailed):
+  // 카메라가 연결되지 못함(connected: false, 권한 거부나 카메라 없음)이나, 연결됐지만 첫 장면 전에 끝남(started: false, play() 거부 등)
   const ended = list.filter((a) => a.outcome === "failed" || a.outcome === "error");
-  const connectFailed = ended.filter((a) => a.connected === false);
-  const failed = ended.filter((a) => a.connected !== false);
+  const notStarted = (a) => a.connected === false || a.started === false;
+  const connectFailed = ended.filter(notStarted);
+  const failed = ended.filter((a) => !notStarted(a));
   const done = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut");
   // 멈춤(stopped)은 언제 눌렀느냐에 달려 촬영 방식의 속도가 아니므로 시간에서 빼고 따로 센다(#36 리뷰)
   const stopped = list.filter((a) => a.outcome === "stopped");
