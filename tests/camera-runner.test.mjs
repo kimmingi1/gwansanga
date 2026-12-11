@@ -329,7 +329,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   const front = summarize([run(1, 6), run(1.5, 6), run(2, 6)]);
   // 정면만은 한 번 실패하고 다시 찍었다: 실패까지 포함하면 끝난 촬영 한 번당 시간이 늘어난다
   const frontTries = attemptSummary([{ outcome: "done", seconds: 6 }, { outcome: "failed", reason: "none", seconds: 20 }, { outcome: "done", seconds: 6 }, { outcome: "done", seconds: 6 }]);
-  assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { none: 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
+  assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { none: 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 0, stoppedAfterStart: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
   const rows = [
     rowOf({ study: "T", who: "A", summary: turn }, "a-turn"), rowOf({ study: "T", who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
     rowOf({ study: "T", who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
@@ -398,7 +398,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const c = compare([rowOf({ study: "T", who: "C", summary: cTurn }), rowOf({ study: "T", who: "C", mode: "front", summary: cFront })]).metrics.opposite;
   assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
-  assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { "error:TypeError": 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 1, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
+  assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { "error:TypeError": 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 1, stoppedAfterStart: null, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
   const waited = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 4, retryWait: 3 }, { outcome: "done", seconds: 8 }]);
   assert.deepEqual([waited.retryWaitSeconds, waited.totalSeconds, waited.secondsPerDone], [3, 15, 15], "실패 뒤 기다린 시간도 소요 시간에 든다");
   const first = attemptSummary([{ outcome: "done", seconds: 8, connectWait: 5 }, { outcome: "done", seconds: 8, connectWait: 0.2 }]);
@@ -447,6 +447,12 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const dd = compare([rowOf({ study: "T", who: "L", attempts: rate, summary: summarize([]) }), rowOf({ study: "T", who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");
   assert.deepEqual([dd.modes.turn.failed, dd.modes.turn.reasons, dd.modes.turn.failedAll], [0, {}, 1], "비교용 실패 건수와 이유도 실패율과 같은 사람들로, 전체 건수는 failedAll");
+  // 찍다가 포기: 정면에서 재생 뒤 멈추기만 한 참가자는 비교에서 빠지지만 excluded로 보인다
+  const quit = attemptSummary([{ outcome: "stopped", seconds: 8, connected: true, started: true }, { outcome: "stopped", seconds: 0, connected: false, started: false }]);
+  assert.deepEqual([quit.stopped, quit.stoppedAfterStart], [2, 1]);
+  const qq = compare([rowOf({ study: "T", who: "Q", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "Q", mode: "front", attempts: quit, summary: summarize([]) })]);
+  assert.deepEqual(qq.excluded, [{ study: "T", who: "Q", turn: { done: 5, failed: 0, stopped: 0, stoppedAfterStart: 0, connectFailed: 0 }, front: { done: 0, failed: 0, stopped: 2, stoppedAfterStart: 1, connectFailed: 0 } }]);
+  assert.equal(qq.modes.front.stoppedAfterStart, 1);
   assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
   // 권한 거부로 끝난 촬영이 0인 쪽이 있으면 목표 달성과 끝난 종류에서도 뺀다
   const deniedF = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false, filled: null }]);

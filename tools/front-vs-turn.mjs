@@ -51,10 +51,11 @@ export function rowOf(report, file = "") {
     tried: a?.tried ?? null,
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
-    connectFailed: a?.connectFailed ?? 0, // 카메라가 연결되지 못한 시도(방식의 실패와 따로)
     filled: a?.filled ?? null, // 끝난 것 가운데 구역 목표를 다 채운 수(모르면 null)
     endings: a?.endings ?? null, // 끝난 것의 종류(done, time, cut). 옛 결과에는 없다
     stopped: a?.stopped ?? 0,
+    stoppedAfterStart: a?.stoppedAfterStart ?? null, // 재생이 시작된 뒤 멈춤(찍다가 포기). 모르면 null
+    connectFailed: a?.connectFailed ?? 0,
     stoppedSeconds: a?.stoppedSeconds ?? 0,
     // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
     // 권한 대기 제외: secondsWithFailures와 같은 시작점). 없으면(옛 결과) 첫 쓸 만한 장면부터 잰 meanSeconds
@@ -102,6 +103,10 @@ export function compare(rows) {
   // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
   const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
+  // 시도 기록은 있지만 한 방식에서 끝남도 실패도 없어 비교(실패율, 목표 달성, 시간)에서 빠진 참가자와 그 까닭(#36 리뷰).
+  // 찍다가 포기(stoppedAfterStart)가 잦은 방식이 완료한 사람 위주로만 남지 않게 따로 보인다
+  const side = (r) => ({ done: r.done, failed: r.failed, stopped: r.stopped, stoppedAfterStart: r.stoppedAfterStart, connectFailed: r.connectFailed });
+  const excluded = logged.filter((p) => !shotPairs.includes(p)).map((p) => ({ study: p.study, who: p.who, turn: side(p.turn), front: side(p.front) }));
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
   // 두 방식 모두 기록이 있고 실제로 찍은(끝남이나 실패, shotPairs) 참가자. 끝난 촬영이 없는 쪽은 0건으로 든다(#36 리뷰)
@@ -147,6 +152,8 @@ export function compare(rows) {
       connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
       stopped: both.reduce((a, r) => a + r.stopped, 0),
+      // 재생 뒤 멈춤(찍다가 포기). started 기록이 없는 결과는 0으로 더한다
+      stoppedAfterStart: both.reduce((a, r) => a + (r.stoppedAfterStart ?? 0), 0),
       stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),
     };
   }
@@ -250,7 +257,7 @@ export function compare(rows) {
   });
   // 먼저 찍은 방식별 사람 수: 한쪽으로 쏠리면 익숙함이 방식의 효과처럼 섞인다
   const orders = { frontFirst: perPerson.filter((x) => x.order === "front-first").length, turnFirst: perPerson.filter((x) => x.order === "turn-first").length, unknown: perPerson.filter((x) => !x.order).length };
-  return { modes, metrics, orders, perPerson, parts, oneSided, unpaired, duplicate, noWho, single, badMode, noStudy };
+  return { modes, metrics, orders, perPerson, parts, oneSided, excluded, unpaired, duplicate, noWho, single, badMode, noStudy };
 }
 
 if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {

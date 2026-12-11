@@ -121,6 +121,7 @@ export function attemptSummary(list) {
   const connectFailed = ended.filter(notStarted);
   const failed = ended.filter((a) => !notStarted(a));
   const done = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut");
+  // stoppedAfterStart: 재생이 시작된 뒤 멈춘 것(찍다가 포기). 재생 전 멈춤과 나눈다. started 기록이 없는 시도가 있으면 null
   // 멈춤(stopped)은 언제 눌렀느냐에 달려 촬영 방식의 속도가 아니므로 시간에서 빼고 따로 센다(#36 리뷰)
   const stopped = list.filter((a) => a.outcome === "stopped");
   const sum = (xs) => xs.reduce((a, x) => a + x.seconds, 0);
@@ -137,7 +138,7 @@ export function attemptSummary(list) {
   for (const a of done) endings[a.outcome] += 1;
   // 목표 달성: 끝난 것 가운데 구역마다 목표 장면 수를 다 채운 것(filled). 기록이 없는 시도가 있으면 null
   const filled = done.every((a) => typeof a.filled === "boolean") ? done.filter((a) => a.filled).length : null;
-  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), stopped: stopped.length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), stopped: stopped.length, stoppedAfterStart: stopped.some((x) => typeof x.started !== "boolean") ? null : stopped.filter((x) => x.started).length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
