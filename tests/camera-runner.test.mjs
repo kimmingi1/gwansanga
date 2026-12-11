@@ -368,7 +368,7 @@ test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값�
   const turnTries = attemptSummary([1, 2, 3, 4, 5].map(() => ({ outcome: "done", seconds: 10 })));
   const { modes, metrics } = compare([
     row("A", "turn", 0.4), row("A", "front", 0.2),
-    row("B", "turn", 0.9, { attempts: turnTries }), row("B", "front", null, { attempts: failedOnly }), // B는 정면만에서 한 번도 못 끝냄
+    row("B", "turn", 0.9, { attempts: turnTries, tries: [{ outcome: "done", seconds: 10, connectWait: 0 }] }), row("B", "front", null, { attempts: failedOnly, tries: [{ outcome: "failed", seconds: 30, connectWait: 0 }] }), // B는 정면만에서 한 번도 못 끝냄
   ]);
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.4, front: 0.2 }, "B의 돌리기 값만 평균에 들어가지 않는다");
   assert.equal(modes.front.failed, 2, "끝난 촬영이 없어도 실패는 센다");
@@ -479,6 +479,13 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const files = { good: JSON.stringify({ study: "T", who: "A", summary: {} }), half: "{ \"study\": \"T\"", nul: "null", arr: "[]", missing: null };
   const rd = readRows(Object.keys(files), (f) => { if (files[f] === null) throw new Error("ENOENT"); return files[f]; });
   assert.deepEqual([rd.rows.map((r) => r.file), rd.unreadable.map((u) => u.file)], [["good"], ["half", "nul", "arr", "missing"]]);
+  // 집계 필드 모양이 잘못된 파일도 그것만 뺀다(flips.dirs는 있는데 measured가 없음)
+  const bad = readRows(["flip"], () => JSON.stringify({ study: "T", who: "A", summary: { flips: { dirs: {} } } }));
+  assert.deepEqual([bad.rows.length, bad.unreadable.map((u) => u.file)], [0, ["flip"]]);
+  // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다
+  const tA = attemptSummary([{ outcome: "done", seconds: 10 }]);
+  const tm = compare([rowOf({ study: "T", who: "K", attempts: tA, tries: [{ outcome: "done", seconds: 10, connectWait: 1 }], summary: summarize([]) }), rowOf({ study: "T", who: "K", mode: "front", attempts: tA, tries: [{ outcome: "done", seconds: 10 }], summary: summarize([]) })]);
+  assert.deepEqual([tm.metrics.secondsWithFailures.pairs, tm.metrics.attemptTime.pairs], [0, 0], "시작점이 다른 결과는 시간 비교에서 뺀다");
   // 이 필드들이 없는 더 옛 결과는 멈춤 전부가 모름
   assert.equal(rowOf({ attempts: { tried: 2, done: 0, failed: 0, stopped: 2 }, summary: {} }).stoppedUnknown, 2);
   // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다

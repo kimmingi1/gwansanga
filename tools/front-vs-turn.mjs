@@ -67,7 +67,10 @@ export function rowOf(report, file = "") {
     secondsDone: doneSeconds(report.tries) ?? s.meanSeconds ?? null,
     // secondsDone을 어디서부터 쟀나: "connect"(카메라 연결 뒤, tries) 또는 "firstFrame"(첫 쓸 만한 장면 뒤, 옛 결과)
     secondsDoneFrom: doneSeconds(report.tries) !== null ? "connect" : s.meanSeconds != null ? "firstFrame" : null,
-    secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null)
+    // 시도 시간을 어디서부터 쟀나: "connect"(카메라 연결 뒤, 시도마다 connectWait가 있음) 또는 "attemptStart"(시도 시작부터, 권한 대기 포함, 옛 결과)
+    timeFrom: Array.isArray(report.tries) && report.tries.length ? (report.tries.every((t) => t && "connectWait" in t) ? "connect" : "attemptStart") : null,
+    // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null). 시작점이 다른 결과끼리 섞이지 않게 카메라 연결 뒤부터 잰 것만 쓴다
+    secondsWithFailures: (Array.isArray(report.tries) && report.tries.length && report.tries.every((t) => t && "connectWait" in t)) ? a?.secondsPerDone ?? null : null,
     totalSeconds: a?.totalSeconds ?? null, // 실패까지 포함한 전체 시도 시간
     done: a?.done ?? null,
   };
@@ -109,7 +112,11 @@ export function readRows(files, read) {
     try {
       const report = JSON.parse(String(read(file)).replace(/^\uFEFF/, ""));
       if (!report || typeof report !== "object" || Array.isArray(report)) throw new Error("결과 객체가 아님");
-      rows.push(rowOf(report, file));
+      const row = rowOf(report, file);
+      // 집계에 쓰는 필드의 모양을 미리 본다: 이 행을 두 방식 짝으로 세워 한 번 돌려 보고, 실패하면 이 파일만 뺀다
+      const twin = { ...row, mode: row.mode === "front" ? "turn" : "front" };
+      compare([{ ...row, study: "_", who: "_" }, { ...twin, study: "_", who: "_" }]);
+      rows.push(row);
     } catch (error) {
       unreadable.push({ file, reason: `${error?.name ?? "Error"}: ${error?.message ?? error}` });
     }
@@ -132,6 +139,7 @@ export function compare(rows) {
   // 시작한 촬영: 끝남, 실패, 재생 뒤 멈춤, 풀이 오류(측정까지는 갔다)
   const begun = (r) => r.done + r.failed + (r.stoppedAfterStart ?? 0) + r.readFailed;
   // 재생 여부를 모르는 멈춤(stoppedUnknown)이 한쪽이라도 있으면 뺀다: 그 멈춤이 재생 뒤였다면 완료율이 부풀므로
+  const timedPairs = shotPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect");
   const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && p.turn.stoppedUnknown === 0 && p.front.stoppedUnknown === 0 && begun(p.turn) > 0 && begun(p.front) > 0);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
@@ -261,10 +269,11 @@ export function compare(rows) {
     // 위 값은 끝난 촬영이 0건인 참가자를 뺀다. 그 시간이 묻히지 않게 두 방식 모두 시도 기록이 있는 참가자의
     // 전체 시도 시간과 끝난 수를 더하고, 끝난 것이 0건인 참가자를 따로 적는다
     // 두 방식 모두 카메라가 연결돼 실제로 찍은(끝남이나 실패) 참가자만: 한쪽에서 권한을 거부한 사람의 0초가 그 방식을 짧아 보이게 하지 않게
+    // 전체 시간도 카메라 연결 뒤부터 잰 결과끼리만(권한 대기가 방식 비교에 섞이지 않게, #36 리뷰)
     attemptTime: {
-      pairs: shotPairs.length,
-      turn: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.turn.done, 0), zeroDone: shotPairs.filter((p) => p.turn.done === 0).map((p) => ({ study: p.study, who: p.who })) },
-      front: { totalSeconds: round(shotPairs.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: shotPairs.reduce((a, p) => a + p.front.done, 0), zeroDone: shotPairs.filter((p) => p.front.done === 0).map((p) => ({ study: p.study, who: p.who })) },
+      pairs: timedPairs.length,
+      turn: { totalSeconds: round(timedPairs.reduce((a, p) => a + p.turn.totalSeconds, 0), 1), done: timedPairs.reduce((a, p) => a + p.turn.done, 0), zeroDone: timedPairs.filter((p) => p.turn.done === 0).map((p) => ({ study: p.study, who: p.who })) },
+      front: { totalSeconds: round(timedPairs.reduce((a, p) => a + p.front.totalSeconds, 0), 1), done: timedPairs.reduce((a, p) => a + p.front.done, 0), zeroDone: timedPairs.filter((p) => p.front.done === 0).map((p) => ({ study: p.study, who: p.who })) },
     },
     opposite,
   };
