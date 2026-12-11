@@ -468,6 +468,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 풀이 오류는 끝남에도 실패에도 넣지 않는다
   const re = attemptSummary([{ outcome: "done", seconds: 5 }, { outcome: "read-error", reason: "read:TypeError", seconds: 6, started: true }]);
   assert.deepEqual([re.done, re.failed, re.readFailed, re.totalSeconds], [1, 0, 1, 5]);
+  // 풀이 오류도 시작한 촬영에 든다: 끝남 1, 풀이 오류 1 → 완료율 50%
+  const rr2 = compare([rowOf({ study: "T", who: "Y", attempts: re, summary: summarize([]) }), rowOf({ study: "T", who: "Y", mode: "front", attempts: re, summary: summarize([]) })]);
+  assert.equal(rr2.modes.turn.donePerStart, 50);
   // 이 필드들이 없는 더 옛 결과는 멈춤 전부가 모름
   assert.equal(rowOf({ attempts: { tried: 2, done: 0, failed: 0, stopped: 2 }, summary: {} }).stoppedUnknown, 2);
   // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다
