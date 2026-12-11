@@ -16,6 +16,13 @@ const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 *
 const diffOf = (a, b, n = 2) => (Number.isFinite(a) && Number.isFinite(b) ? round(b - a, n) : null);
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
+const DONE = new Set(["done", "time", "cut"]);
+const doneSeconds = (tries) => {
+  if (!Array.isArray(tries)) return null;
+  const xs = tries.filter((t) => DONE.has(t.outcome) && Number.isFinite(t.seconds)).map((t) => t.seconds);
+  return xs.length ? round(mean(xs), 1) : null;
+};
+
 /** 결과 복사 하나 → 견줄 숫자. mode가 없으면(이슈 #35 전의 기록) 고개 돌리기로 본다. */
 export function rowOf(report, file = "") {
   const s = report.summary ?? {};
@@ -44,7 +51,9 @@ export function rowOf(report, file = "") {
     reasons: a?.reasons ?? {},
     stopped: a?.stopped ?? 0,
     stoppedSeconds: a?.stoppedSeconds ?? 0,
-    secondsDone: s.meanSeconds ?? null, // 끝난 촬영만의 평균
+    // 끝난 촬영만의 평균. 시도마다의 기록(tries)이 있으면 카메라 연결 뒤부터 잰 시간을 쓴다(자세를 맞추느라 걸린 시간 포함,
+    // 권한 대기 제외: secondsWithFailures와 같은 시작점). 없으면(옛 결과) 첫 쓸 만한 장면부터 잰 meanSeconds
+    secondsDone: doneSeconds(report.tries) ?? s.meanSeconds ?? null,
     secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null)
     totalSeconds: a?.totalSeconds ?? null, // 실패까지 포함한 전체 시도 시간
     done: a?.done ?? null,

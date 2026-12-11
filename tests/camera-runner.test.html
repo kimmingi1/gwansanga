@@ -151,6 +151,7 @@ const mode = () => $("mode").value;
 const optionsFor = () => (mode() === "front" ? { ...STRICT, ...FRONT_ONLY } : STRICT);
 $("start").onclick = async () => {
   if (!whoOk()) return;
+  $("consent").checked = false; // 결과 공유 동의는 촬영마다 다시 받는다(앞 사람의 동의로 다음 사람 결과를 복사하지 않게)
   busy(true);
   $("outcome").textContent = "-"; $("out").textContent = "";
   report = null; $("copy").disabled = true; // 앞 촬영 결과를 이번 것으로 잘못 복사하지 않게
@@ -191,6 +192,7 @@ const NO_FACE_S = 20; // ARTIFICIAL
 let report = null;
 $("repeat").onclick = async () => {
   if (!whoOk()) return;
+  $("consent").checked = false; // 결과 공유 동의는 촬영마다 다시 받는다(앞 사람의 동의로 다음 사람 결과를 복사하지 않게)
   const times = Math.min(20, Math.max(2, Number($("times").value) || 5));
   const runs = [];
   // 실패하고 다시 찍은 것까지 센다(이슈 #35): 끝난 촬영의 시간만 보면 실패가 잦은 방식이 빨라 보인다.
