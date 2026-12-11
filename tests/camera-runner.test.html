@@ -215,7 +215,8 @@ $("repeat").onclick = async () => {
       }
       // 실패 뒤 다시 찍기까지 기다린 시간은 그 실패한 시도에 붙인다(retryWait): 실패가 잦은 방식의 대기 비용(#36 리뷰).
       // 끝난 촬영 사이의 쉼은 방식과 상관없으므로 세지 않는다
-      if (retry && attempts.length) attempts[attempts.length - 1].retryWait = Math.round((performance.now() - waitFrom) / 100) / 10;
+      // 기다리는 중에 멈춤을 눌렀으면 다시 찍지 않으므로 세지 않는다
+      if (retry && repeating && attempts.length) attempts[attempts.length - 1].retryWait = Math.round((performance.now() - waitFrom) / 100) / 10;
       retry = null;
       if (!repeating) break; // 기다리는 중에 멈춤을 눌렀다
       $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;

@@ -331,7 +331,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
 });
 
 test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 때만 견주고, 없는 값의 차이는 null로 둔다", () => {
-  const row = (who, mode, byPart, spread, seconds) => rowOf({ who, mode, summary: { runs: 5, spread: { mean: spread, byPart }, meanSeconds: seconds } }, `${who}-${mode}`);
+  const row = (who, mode, byPart, spread, seconds) => rowOf({ who, mode, summary: { runs: 5, spread: { mean: spread, byPart, zs: Object.fromEntries(Object.entries(byPart).filter(([, s]) => Number.isFinite(s)).map(([k, s]) => [k, [0, s * Math.SQRT2]])) }, meanSeconds: seconds } }, `${who}-${mode}`);
   const { parts, perPerson } = compare([
     row("A", "turn", { noseWidth: 0.4 }, 0.4, 10), row("A", "front", { noseWidth: 0.2, eyeSize: 0.1 }, 0.15, 8),
     row("B", "turn", { eyeSize: 0.9 }, 0.9, null), row("B", "front", { noseWidth: 0.3 }, null, 7),
@@ -342,7 +342,7 @@ test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 �
 });
 
 test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값이 있는 참가자만 쓰고, 끝난 촬영이 없는 실패 기록도 센다", () => {
-  const row = (who, mode, spread, extra = {}) => rowOf({ who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: spread === null ? {} : { noseWidth: spread } } } }, `${who}-${mode}`);
+  const row = (who, mode, spread, extra = {}) => rowOf({ who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: spread === null ? {} : { noseWidth: spread }, zs: spread === null ? {} : { noseWidth: [0, spread * Math.SQRT2] } } } }, `${who}-${mode}`);
   const failedOnly = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 30 }, { outcome: "failed", reason: "dark", seconds: 30 }]);
   const turnTries = attemptSummary([1, 2, 3, 4, 5].map(() => ({ outcome: "done", seconds: 10 })));
   const { modes, metrics } = compare([

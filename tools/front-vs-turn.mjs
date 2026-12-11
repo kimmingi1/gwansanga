@@ -113,7 +113,7 @@ export function compare(rows) {
   // 흔들림은 참가자마다 두 방식 모두에서 잰 부위만으로 평균 낸다(한쪽에만 있는 부위가 그 방식을 안정적으로 보이게 하지 않게).
   // 공통 부위가 없으면 그 참가자의 흔들림은 null
   // 부위마다 두 방식의 측정 횟수 중 적은 쪽(앞에서부터)으로 맞춰 표준편차를 다시 낸다(뒤 촬영에서만 튄 값이 그 방식에만 들지 않게).
-  // 차례대로의 z가 없는 옛 결과는 두 방식의 끝난 촬영 수가 같을 때만 요약값을 쓴다
+  // 차례대로의 z(spread.zs)가 없는 옛 결과는 부위별 측정 횟수를 알 수 없으므로 흔들림 비교에서 뺀다
   const partSpreads = (p) => {
     const out = {};
     const tz = p.turn.spreadZs, fz = p.front.spreadZs;
@@ -122,11 +122,6 @@ export function compare(rows) {
         if (!fz[id]) continue;
         const n = Math.min(tz[id].length, fz[id].length);
         const t = sdOf(tz[id].slice(0, n)), f = sdOf(fz[id].slice(0, n));
-        if (Number.isFinite(t) && Number.isFinite(f)) out[id] = { turn: t, front: f };
-      }
-    } else if (p.turn.runs === p.front.runs) {
-      for (const [id, t] of Object.entries(p.turn.spreadByPart)) {
-        const f = p.front.spreadByPart[id];
         if (Number.isFinite(t) && Number.isFinite(f)) out[id] = { turn: t, front: f };
       }
     }
