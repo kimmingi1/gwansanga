@@ -90,3 +90,11 @@ export function attemptSummary(list) {
   for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
   return { tried: list.length, done: done.length, failed: failed.length, reasons, totalSeconds: Math.round(total * 10) / 10, secondsPerDone: done.length ? Math.round((total / done.length) * 10) / 10 : null };
 }
+
+/** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
+export function checkWho(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return { ok: true, value: null };
+  if (/^[A-Za-z0-9]{1,4}$/.test(value)) return { ok: true, value: value.toUpperCase() };
+  return { ok: false, value: null, message: "참가자 칸은 이름 대신 영문자나 숫자 1~4글자로 적어 주세요(예: A, B2)" };
+}

@@ -61,22 +61,26 @@ export function pairUp(rows) {
 /** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
   const { pairs, unpaired, duplicate, noWho } = pairUp(rows);
-  // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서, 시도와 실패는 시도 기록이 있는 결과(withAttempts명)에서만 더한다
+  // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서. 시도와 실패는 두 방식 모두 시도 기록이 있는 참가자(withAttempts명)에서만
+  // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
+  const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
   const modes = {};
   for (const mode of ["turn", "front"]) {
     const mine = pairs.map((p) => p[mode]);
     if (!mine.length) continue;
-    const logged = mine.filter((r) => r.attempts);
+    const both = logged.map((p) => p[mode]);
     modes[mode] = {
       people: mine.length,
       runs: mine.reduce((a, r) => a + r.runs, 0),
-      withAttempts: logged.length,
-      tried: logged.reduce((a, r) => a + r.tried, 0),
-      failed: logged.reduce((a, r) => a + r.failed, 0),
-      reasons: logged.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      withAttempts: both.length,
+      tried: both.reduce((a, r) => a + r.tried, 0),
+      failed: both.reduce((a, r) => a + r.failed, 0),
+      reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
       opposite: mine.flatMap((r) => r.opposite),
     };
   }
+  const oneSided = pairs.filter((p) => p.turn.attempts !== p.front.attempts)
+    .map((p) => { const r = p.turn.attempts ? p.turn : p.front; return { who: p.who, mode: r.mode, tried: r.tried, failed: r.failed, reasons: r.reasons }; });
   // 흔들림은 참가자마다 두 방식 모두에서 잰 부위만으로 평균 낸다(한쪽에만 있는 부위가 그 방식을 안정적으로 보이게 하지 않게).
   // 공통 부위가 없으면 그 참가자의 흔들림은 null
   const common = (p) => {
@@ -117,7 +121,7 @@ export function compare(rows) {
     const s = shared.get(p);
     return { who: p.who, commonParts: s.parts, spreadDiff: diffOf(s.turn, s.front), secondsDiff: diffOf(p.turn.secondsWithFailures, p.front.secondsWithFailures, 1) };
   });
-  return { modes, metrics, perPerson, parts, unpaired, duplicate, noWho };
+  return { modes, metrics, perPerson, parts, oneSided, unpaired, duplicate, noWho };
 }
 
 if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {

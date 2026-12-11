@@ -9,7 +9,7 @@ import { runCamera, STRICT, FRONT_ONLY, videoFrames } from "../src/engine/camera
 import { canonicalPoints } from "../src/engine/pose.js";
 import { LANDMARK } from "../src/engine/features.js";
 import { validateMeasurement, FRAME_REASONS } from "../src/contract/schema.js";
-import { runOf, summarize, attemptSummary } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary, checkWho } from "../tools/repeat-summary.mjs";
 import { rowOf, compare } from "../tools/front-vs-turn.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 
@@ -307,13 +307,14 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
     rowOf({ who: "C", summary: turn }, "c1"), rowOf({ who: "C", summary: turn }, "c2"), rowOf({ who: "C", mode: "front", summary: front }, "c3"), // 같은 방식이 두 번
     rowOf({ summary: turn }, "nobody"),
   ];
-  const { modes, metrics, parts, perPerson, unpaired, duplicate, noWho } = compare(rows);
+  const { modes, metrics, parts, perPerson, oneSided, unpaired, duplicate, noWho } = compare(rows);
   assert.equal(modes.turn.people, 1);
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.5, front: 0.25 });
-  assert.equal(modes.front.failed, 1);
+  assert.equal(modes.front.failed, 0, "돌리기 쪽에 시도 기록이 없으므로 실패 비교에 넣지 않는다");
+  assert.deepEqual(oneSided, [{ who: "A", mode: "front", tried: 4, failed: 1, reasons: { none: 1 } }], "한쪽에만 있는 실패는 따로 알린다");
   assert.deepEqual(metrics.secondsDone, { pairs: 1, turn: 12, front: 6 });
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "실패 포함 시간은 두 방식 모두 시도 기록이 있어야 견준다");
-  assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 1]);
+  assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 0]);
   assert.deepEqual(perPerson, [{ who: "A", commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
   assert.deepEqual(unpaired, [{ who: "B", has: "front" }]);
   assert.deepEqual(duplicate, [{ who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
@@ -335,14 +336,23 @@ test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 �
 test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값이 있는 참가자만 쓰고, 끝난 촬영이 없는 실패 기록도 센다", () => {
   const row = (who, mode, spread, extra = {}) => rowOf({ who, mode, ...extra, summary: { runs: spread === null ? 0 : 5, spread: { mean: spread, byPart: spread === null ? {} : { noseWidth: spread } } } }, `${who}-${mode}`);
   const failedOnly = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 30 }, { outcome: "failed", reason: "dark", seconds: 30 }]);
+  const turnTries = attemptSummary([1, 2, 3, 4, 5].map(() => ({ outcome: "done", seconds: 10 })));
   const { modes, metrics } = compare([
     row("A", "turn", 0.4), row("A", "front", 0.2),
-    row("B", "turn", 0.9), row("B", "front", null, { attempts: failedOnly }), // B는 정면만에서 한 번도 못 끝냄
+    row("B", "turn", 0.9, { attempts: turnTries }), row("B", "front", null, { attempts: failedOnly }), // B는 정면만에서 한 번도 못 끝냄
   ]);
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.4, front: 0.2 }, "B의 돌리기 값만 평균에 들어가지 않는다");
   assert.equal(modes.front.failed, 2, "끝난 촬영이 없어도 실패는 센다");
   assert.deepEqual(modes.front.reasons, { dark: 2 });
-  assert.deepEqual([modes.front.withAttempts, modes.front.tried], [1, 2], "시도 기록이 있는 결과만 센다");
+  assert.deepEqual([modes.front.withAttempts, modes.front.tried, modes.turn.tried, modes.turn.failed], [1, 2, 5, 0], "두 방식 모두 시도 기록이 있는 참가자(B)만 센다");
+  assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "B의 정면만은 끝난 촬영이 없어 실패 포함 시간이 없다");
+});
+
+test("참가자 기호: 영문·숫자 1~4글자만 받고 자르지 않는다(TEAM1과 TEAM2가 같은 기호가 되지 않게)", () => {
+  assert.deepEqual(checkWho("a"), { ok: true, value: "A" });
+  assert.deepEqual(checkWho(" b2 "), { ok: true, value: "B2" });
+  assert.deepEqual(checkWho(""), { ok: true, value: null });
+  for (const bad of ["TEAM1", "홍길동", "A B", "A-1"]) assert.equal(checkWho(bad).ok, false, bad);
   assert.deepEqual(summarize([]).spread, { mean: null, byPart: {} }, "빈 요약도 만들 수 있다(실패만 있는 복사 결과)");
 });
 

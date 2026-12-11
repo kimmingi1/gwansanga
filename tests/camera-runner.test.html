@@ -40,7 +40,7 @@
 </div>
 <p style="color:#666;font-size:13px">개발용: 저장소 맨 위 폴더를 정적 서버로 띄우고 <code>/tests/camera-runner.test.html</code>로 연다. 페이지를 열면 모델만 읽고, 카메라는 버튼을 눌러야 켠다.</p>
 <p><button id="start">촬영 시작</button><button id="stop">멈춤</button></p>
-<p><label>참가자 <input id="who" size="4" placeholder="A" title="이름 대신 기호. 두 방식의 결과를 짝지을 때만 쓴다"></label>
+<p><label>참가자 <input id="who" size="4" maxlength="4" placeholder="A" pattern="[A-Za-z0-9]{1,4}" title="이름 대신 영문자나 숫자 1~4글자(예: A, B2). 두 방식의 결과를 짝지을 때만 쓴다"> <small>영문·숫자 1~4글자, 비워 두면 짝짓지 않음</small></label>
   <label>촬영 방식 <select id="mode"><option value="turn">고개 돌리기(지금 방식)</option><option value="front">정면만(이슈 #35 시험)</option></select></label></p>
 <p><b>연속 촬영</b>(같은 사람이 여러 번 연달아 찍어 풀이가 얼마나 같게 나오는지 본다, KNOWN_ISSUES 1):
   <input id="times" type="number" min="2" max="20" value="5" style="width:4em">번
@@ -76,7 +76,7 @@ import { createEngine, loadPartsContent } from "../src/engine/api.js";
 import { prepareCamera, runCamera, cameraDelegate, STRICT, FRONT_ONLY } from "../src/engine/camera-runner.js";
 import { validateMeasurement, TOPICS } from "../src/contract/schema.js";
 import { readingPath, partText } from "../tools/reading-path.mjs";
-import { runOf, summarize, attemptSummary } from "../tools/repeat-summary.mjs";
+import { runOf, summarize, attemptSummary, checkWho } from "../tools/repeat-summary.mjs";
 import { poseCollector, poseSummary } from "../tools/pose-summary.mjs";
 import { troubleVoice } from "../src/engine/capture.js";
 
@@ -138,12 +138,19 @@ const show = ({ report, face, tier, t }) => {
 };
 // 한 번에 하나만 찍는다: 단일 촬영과 연속 촬영이 서로의 실행을 멈추지 않게, 도는 동안 두 시작 단추를 잠근다.
 const busy = (on) => { $("start").disabled = on; $("repeat").disabled = on; $("mode").disabled = on; $("who").disabled = on; };
-// 참가자 기호(이슈 #35): 두 방식의 결과를 같은 사람끼리 짝짓는 데만 쓴다. 이름을 적지 않게 앞 4글자만 남긴다.
-const who = () => $("who").value.trim().slice(0, 4) || null;
+// 참가자 기호(이슈 #35): 두 방식의 결과를 같은 사람끼리 짝짓는 데만 쓴다. 잘라서 저장하면 다른 사람이 같은 기호가 될 수
+// 있으므로(TEAM1, TEAM2 → TEAM) 자르지 않고, 형식에 안 맞으면 촬영을 시작하지 않는다(checkWho).
+const who = () => checkWho($("who").value).value;
+const whoOk = () => {
+  const c = checkWho($("who").value);
+  if (!c.ok) $("between").textContent = c.message;
+  return c.ok;
+};
 // 촬영 방식(이슈 #35): 고개 돌리기는 실행기 기본(STRICT), 정면만은 그 위에 FRONT_ONLY를 겹친다. 결과에 mode로 남긴다.
 const mode = () => $("mode").value;
 const optionsFor = () => (mode() === "front" ? { ...STRICT, ...FRONT_ONLY } : STRICT);
 $("start").onclick = async () => {
+  if (!whoOk()) return;
   busy(true);
   $("outcome").textContent = "-"; $("out").textContent = "";
   report = null; $("copy").disabled = true; // 앞 촬영 결과를 이번 것으로 잘못 복사하지 않게
@@ -183,6 +190,7 @@ const PAUSE_S = 3; // 촬영 사이 쉬는 시간(초). 고개를 정면으로 �
 const NO_FACE_S = 20; // ARTIFICIAL
 let report = null;
 $("repeat").onclick = async () => {
+  if (!whoOk()) return;
   const times = Math.min(20, Math.max(2, Number($("times").value) || 5));
   const runs = [];
   // 실패하고 다시 찍은 것까지 센다(이슈 #35): 끝난 촬영의 시간만 보면 실패가 잦은 방식이 빨라 보인다.
