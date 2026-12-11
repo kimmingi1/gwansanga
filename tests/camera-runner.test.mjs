@@ -482,6 +482,16 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 집계 필드 모양이 잘못된 파일도 그것만 뺀다(flips.dirs는 있는데 measured가 없음)
   const bad = readRows(["flip"], () => JSON.stringify({ study: "T", who: "A", summary: { flips: { dirs: {} } } }));
   assert.deepEqual([bad.rows.length, bad.unreadable.map((u) => u.file)], [0, ["flip"]]);
+  // 숫자 필드가 글자나 음수면 뺀다
+  const num = readRows(["str", "neg", "ok"], (f) => JSON.stringify({ study: "T", who: f, attempts: { tried: 1, done: f === "str" ? "5" : 1, failed: f === "neg" ? -1 : 0 }, summary: {} }));
+  assert.deepEqual([num.rows.map((r) => r.file), num.unreadable.map((u) => u.file)], [["ok"], ["str", "neg"]]);
+  // 찍다가 포기까지 넣은 시간: 정면은 재생 뒤 8초 만에 멈춤, 고개 돌리기는 5번 끝남(연결 뒤 기준)
+  const cw = (list) => list.map((a) => ({ ...a, connectWait: 0 }));
+  const t5 = cw([...Array(5)].map(() => ({ outcome: "done", seconds: 10, connected: true, started: true })));
+  const tq = cw([{ outcome: "stopped", seconds: 8, connected: true, started: true }]);
+  const ats = compare([rowOf({ study: "T", who: "AT", attempts: attemptSummary(t5), tries: t5, summary: summarize([]) }), rowOf({ study: "T", who: "AT", mode: "front", attempts: attemptSummary(tq), tries: tq, summary: summarize([]) })]);
+  assert.deepEqual(ats.metrics.attemptTimeStarted, { pairs: 1, turn: { seconds: 50, done: 5, stoppedAfterStart: 0 }, front: { seconds: 8, done: 0, stoppedAfterStart: 1 } });
+  assert.equal(ats.metrics.attemptTime.pairs, 0, "끝남·실패만 보는 시간 비교에서는 빠진다");
   // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다
   const tA = attemptSummary([{ outcome: "done", seconds: 10 }]);
   const tm = compare([rowOf({ study: "T", who: "K", attempts: tA, tries: [{ outcome: "done", seconds: 10, connectWait: 1 }], summary: summarize([]) }), rowOf({ study: "T", who: "K", mode: "front", attempts: tA, tries: [{ outcome: "done", seconds: 10 }], summary: summarize([]) })]);
