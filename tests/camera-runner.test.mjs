@@ -315,7 +315,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.deepEqual(metrics.secondsDone, { pairs: 1, turn: 12, front: 6 });
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "실패 포함 시간은 두 방식 모두 시도 기록이 있어야 견준다");
   assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 0]);
-  assert.deepEqual(perPerson, [{ who: "A", commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
+  assert.deepEqual(perPerson, [{ who: "A", order: null, commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
   assert.deepEqual(unpaired, [{ who: "B", has: "front" }]);
   assert.deepEqual(duplicate, [{ who: "C", turn: ["c1", "c2"], front: ["c3"] }]);
   assert.deepEqual(noWho, ["nobody"]);
@@ -329,7 +329,7 @@ test("front-vs-turn: 부위는 같은 참가자의 두 방식 모두에 있을 �
     row("B", "turn", { eyeSize: 0.9 }, 0.9, null), row("B", "front", { noseWidth: 0.3 }, null, 7),
   ]);
   assert.deepEqual(parts, [{ id: "noseWidth", people: 1, turn: 0.4, front: 0.2, diff: -0.2 }], "A의 정면 눈과 B의 돌리기 눈은 견주지 않는다");
-  assert.deepEqual(perPerson, [{ who: "A", commonParts: 1, spreadDiff: -0.2, secondsDiff: null }, { who: "B", commonParts: 0, spreadDiff: null, secondsDiff: null }],
+  assert.deepEqual(perPerson, [{ who: "A", order: null, commonParts: 1, spreadDiff: -0.2, secondsDiff: null }, { who: "B", order: null, commonParts: 0, spreadDiff: null, secondsDiff: null }],
     "흔들림은 공통 부위(A는 코)만으로, 공통 부위가 없으면(B) null");
 });
 
@@ -369,6 +369,20 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
   assert.deepEqual(tries, { tried: 3, done: 1, failed: 1, reasons: { "error:TypeError": 1 }, totalSeconds: 12, secondsPerDone: 12 });
+});
+
+test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 방식을 시작 시각으로 센다", () => {
+  const s = summarize([]);
+  const { orders, perPerson, single, unpaired } = compare([
+    rowOf({ kind: "repeat", startedAt: "2026-12-11T10:00:00Z", who: "A", summary: s }, "a-turn"),
+    rowOf({ kind: "repeat", startedAt: "2026-12-11T09:00:00Z", who: "A", mode: "front", summary: s }, "a-front"),
+    rowOf({ kind: "repeat", startedAt: "2026-12-11T11:00:00Z", who: "B", summary: s }, "b-turn"),
+    rowOf({ kind: "single", who: "B", mode: "front", summary: s }, "b-front-once"),
+  ]);
+  assert.deepEqual(single, ["b-front-once"]);
+  assert.deepEqual(unpaired, [{ who: "B", has: "turn" }], "한 번 찍기로는 짝을 채우지 않는다");
+  assert.equal(perPerson[0].order, "front-first");
+  assert.deepEqual(orders, { frontFirst: 1, turnFirst: 0, unknown: 0 });
 });
 
 test("참가자 기호: 영문·숫자 1~4글자만 받고 자르지 않는다(TEAM1과 TEAM2가 같은 기호가 되지 않게)", () => {
