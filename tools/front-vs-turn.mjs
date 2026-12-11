@@ -71,11 +71,13 @@ export function pairUp(rows) {
   const byWho = new Map();
   const noWho = [];
   const single = [];
+  const badMode = []; // mode가 "turn"도 "front"도 아닌 파일(경로와 값)
   for (const r of rows) {
     if (r.kind === "single") { single.push(r.file); continue; }
     if (!r.who) { noWho.push(r.file); continue; }
+    if (r.mode !== "turn" && r.mode !== "front") { badMode.push({ file: r.file, mode: String(r.mode) }); continue; }
     if (!byWho.has(r.who)) byWho.set(r.who, { turn: [], front: [] });
-    byWho.get(r.who)[r.mode]?.push(r);
+    byWho.get(r.who)[r.mode].push(r);
   }
   const pairs = [];
   const unpaired = [];
@@ -85,18 +87,19 @@ export function pairUp(rows) {
     if (turn.length === 1 && front.length === 1) pairs.push({ who, turn: turn[0], front: front[0] });
     else unpaired.push({ who, has: turn.length ? "turn" : "front" });
   }
-  return { pairs, unpaired, duplicate, noWho, single };
+  return { pairs, unpaired, duplicate, noWho, single, badMode };
 }
 
 /** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
-  const { pairs, unpaired, duplicate, noWho, single } = pairUp(rows);
+  const { pairs, unpaired, duplicate, noWho, single, badMode } = pairUp(rows);
   // 세는 것: 사람과 끝난 촬영은 짝지은 참가자 모두에서. 시도와 실패는 두 방식 모두 시도 기록이 있는 참가자(withAttempts명)에서만
   // 견준다(같은 사람 집합). 한쪽에만 시도 기록이 있는 결과는 oneSided로 따로 알린다.
   const logged = pairs.filter((p) => p.turn.attempts && p.front.attempts);
   const shotPairs = logged.filter((p) => p.turn.done + p.turn.failed > 0 && p.front.done + p.front.failed > 0);
-  const endedPairs = logged.filter((p) => p.turn.endings && p.front.endings);
-  const filledPairs = logged.filter((p) => p.turn.filled !== null && p.front.filled !== null);
+  // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
+  const endedPairs = logged.filter((p) => p.turn.endings && p.front.endings && p.turn.done > 0 && p.front.done > 0);
+  const filledPairs = logged.filter((p) => p.turn.filled !== null && p.front.filled !== null && p.turn.done > 0 && p.front.done > 0);
   const modes = {};
   for (const mode of ["turn", "front"]) {
     const mine = pairs.map((p) => p[mode]);
@@ -227,7 +230,7 @@ export function compare(rows) {
   });
   // 먼저 찍은 방식별 사람 수: 한쪽으로 쏠리면 익숙함이 방식의 효과처럼 섞인다
   const orders = { frontFirst: perPerson.filter((x) => x.order === "front-first").length, turnFirst: perPerson.filter((x) => x.order === "turn-first").length, unknown: perPerson.filter((x) => !x.order).length };
-  return { modes, metrics, orders, perPerson, parts, oneSided, unpaired, duplicate, noWho, single };
+  return { modes, metrics, orders, perPerson, parts, oneSided, unpaired, duplicate, noWho, single, badMode };
 }
 
 if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {

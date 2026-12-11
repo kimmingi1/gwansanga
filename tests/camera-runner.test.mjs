@@ -415,6 +415,14 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const dd = compare([rowOf({ who: "L", attempts: rate, summary: summarize([]) }), rowOf({ who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");
   assert.equal(dd.metrics.attemptTime.pairs, 0, "전체 시간 비교에서도 뺀다");
+  // 권한 거부로 끝난 촬영이 0인 쪽이 있으면 목표 달성과 끝난 종류에서도 뺀다
+  const deniedF = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false, filled: null }]);
+  const ee = compare([rowOf({ who: "M", attempts: h, summary: summarize([]) }), rowOf({ who: "M", mode: "front", attempts: deniedF, summary: summarize([]) })]);
+  assert.deepEqual([ee.modes.turn.filledOf, ee.modes.turn.endingsOf, ee.modes.turn.endings.done], [0, 0, 0]);
+  // 잘못된 mode(상속 속성 이름 등)는 멈추지 않고 경로와 함께 따로 낸다
+  const bm = compare([rowOf({ who: "N", mode: "constructor", summary: summarize([]) }, "n.json"), rowOf({ who: "N", summary: summarize([]) }, "n2.json")]);
+  assert.deepEqual(bm.badMode, [{ file: "n.json", mode: "constructor" }]);
+  assert.deepEqual(bm.unpaired, [{ who: "N", has: "turn" }]);
   const hh = compare([rowOf({ who: "H", attempts: h, summary: summarize([]) }), rowOf({ who: "H", mode: "front", attempts: attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]), summary: summarize([]) })]);
   assert.deepEqual([hh.modes.turn.filled, hh.modes.turn.filledOf, hh.modes.front.filled, hh.modes.front.filledOf], [1, 2, 1, 1]);
   const ii = compare([rowOf({ who: "I", attempts: h, summary: summarize([]) }), rowOf({ who: "I", mode: "front", attempts: attemptSummary([{ outcome: "done", seconds: 5 }]), summary: summarize([]) })]);
