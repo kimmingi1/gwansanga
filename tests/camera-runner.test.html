@@ -268,6 +268,8 @@ $("repeat").onclick = async () => {
         throw error;
       } finally { clearTimeout(noFace); clearTimeout(waiting); }
       $("outcome").textContent = finished.outcome;
+      // 재생이 시작되지 않은 채 실패(얼굴 대기 타이머가 끊음)면 카메라 문제다: 다시 열어도 같을 수 있으니 연속 촬영을 끝내고 그때까지를 복사할 수 있게 한다(#36 리뷰)
+      if (finished.outcome === "failed" && !started) { failure = "카메라 영상이 재생되지 않아 연속 촬영을 멈췄어요. 카메라를 확인한 뒤 다시 시작해 주세요(그때까지의 기록은 \"결과 복사\"로 보낼 수 있어요)"; break; }
       if (finished.outcome === "failed") { // 장면이 모자라 이번 것은 세지 않고, 이유를 보여 주고 기다린 뒤 같은 번호를 다시 찍는다
         retry = TROUBLE[finished.reason] ?? finished.reason ?? "모인 장면이 모자라요";
         i -= 1; continue;
