@@ -548,6 +548,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const ok2 = attemptSummary([{ outcome: "done", seconds: 1 }, { outcome: "done", seconds: 1 }]);
   const ln = readRows(["sum5", "done5", "match"], (f) => JSON.stringify({ study: "T", who: "A", runs: run2, summary: { runs: f === "sum5" ? 5 : 2 }, attempts: f === "done5" ? attemptSummary([...Array(5)].map(() => ({ outcome: "done", seconds: 1 }))) : ok2 }));
   assert.deepEqual([ln.rows.map((r) => r.file), ln.unreadable.map((u) => u.file)], [["match"], ["sum5", "done5"]]);
+  // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
+  const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
+  const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));
+  assert.deepEqual([tr2.rows.map((r) => r.file), tr2.unreadable.map((u) => u.file)], [["same"], ["drop", "odd"]]);
   // connectWait가 숫자가 아니면 연결 뒤 기준으로 보지 않는다
   assert.equal(rowOf({ tries: [{ outcome: "done", seconds: 5, connectWait: null }], summary: {} }).timeFrom, "attemptStart");
   // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다

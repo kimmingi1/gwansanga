@@ -9,7 +9,7 @@
 // 사진이나 영상은 받지 않는다.
 
 import { readFileSync } from "node:fs";
-import { sameRate, sdOf, checkStudy, checkWho } from "./repeat-summary.mjs";
+import { sameRate, sdOf, checkStudy, checkWho, attemptSummary } from "./repeat-summary.mjs";
 
 const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : null);
 /** 두 값이 모두 숫자일 때만 b - a, 아니면 null(없는 값을 0으로 빼지 않게). */
@@ -114,6 +114,7 @@ export function pairUp(rows) {
 const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "stoppedAfterStartSeconds", "readFailedSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
 const SUMMARY_NUMBERS = ["runs", "meanSeconds"];
 const COUNT_FIELDS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown"];
+const OUTCOMES = ["done", "time", "cut", "failed", "error", "stopped", "read-error"]; // 시험 페이지가 남기는 시도 종류
 const DIRS = ["high", "low", "middle"]; // 부위 판정값(엔진 카드의 dir)
 const TRY_NUMBERS = ["seconds", "connectWait", "retryWait"];
 function checkNumbers(report) {
@@ -188,6 +189,24 @@ function checkNumbers(report) {
     if (!Array.isArray(r.evidence) || !r.evidence.every((e) => typeof e === "string")) throw new Error(`runs[${i}].evidence가 글자 목록이 아님`);
   });
   (report.tries ?? []).forEach((t, i) => check(t, TRY_NUMBERS, `tries[${i}]`));
+  // 시도 목록이 있으면 집계는 그 목록에서 나온 것이어야 한다(시험 페이지는 attempts = attemptSummary(tries)). 목록에서 다시 내어
+  // 파일의 집계와 견주고, 다르면 뺀다: 한쪽에서 빠진 시도가 끝난 시간과 끝난 수의 바탕을 어긋나게 하지 않게(#36 리뷰)
+  if (Array.isArray(report.tries)) {
+    report.tries.forEach((t, i) => {
+      if (!t || typeof t !== "object" || Array.isArray(t)) throw new Error(`tries[${i}]가 객체가 아님`);
+      if (!OUTCOMES.includes(t.outcome)) throw new Error(`tries[${i}].outcome(${t.outcome})이 알려진 종류가 아님`);
+      if (typeof t.seconds !== "number") throw new Error(`tries[${i}].seconds가 없음`);
+    });
+    if (report.attempts != null) {
+      const again = attemptSummary(report.tries);
+      for (const [k, v] of Object.entries(report.attempts)) {
+        if (!(k in again)) continue; // 옛 집계에만 있던 필드는 견주지 않는다
+        const w = again[k];
+        const same = typeof v === "number" && typeof w === "number" ? Math.abs(v - w) < 0.051 : JSON.stringify(v) === JSON.stringify(w);
+        if (!same) throw new Error(`attempts.${k}가 tries에서 다시 낸 값과 다름`);
+      }
+    }
+  }
 }
 
 /** 결과 파일들을 읽어 행으로. read(경로)는 글을 돌려준다. 읽기, 파싱, 변환이 실패하거나 결과가 객체가 아니면 그 파일만 뺀다. */
