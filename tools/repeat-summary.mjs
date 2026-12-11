@@ -124,6 +124,8 @@ export function attemptSummary(list) {
   // stoppedAfterStart: 재생이 시작된 뒤 멈춘 것(찍다가 포기). stoppedUnknown: started 기록이 없어 재생 여부를 모르는 멈춤(시도마다 따로 센다)
   // 멈춤(stopped)은 언제 눌렀느냐에 달려 촬영 방식의 속도가 아니므로 시간에서 빼고 따로 센다(#36 리뷰)
   const stopped = list.filter((a) => a.outcome === "stopped");
+  // 측정은 됐지만 풀이를 만들다 오류(read-error): 엔진 문제라 끝남에도 방식의 실패에도 넣지 않고 따로 센다
+  const readFailed = list.filter((a) => a.outcome === "read-error").length;
   const sum = (xs) => xs.reduce((a, x) => a + x.seconds, 0);
   // 실패 뒤 다시 찍기까지 기다린 시간(retryWait)은 실패의 비용이므로 실제 소요 시간에 더하고 따로도 낸다
   // 방식의 실패(failed) 뒤의 대기만 더한다. 연결·시작 실패 뒤의 대기는 카메라 문제라 그 방식의 비용이 아니다
@@ -138,7 +140,7 @@ export function attemptSummary(list) {
   for (const a of done) endings[a.outcome] += 1;
   // 목표 달성: 끝난 것 가운데 구역마다 목표 장면 수를 다 채운 것(filled). 기록이 없는 시도가 있으면 null
   const filled = done.every((a) => typeof a.filled === "boolean") ? done.filter((a) => a.filled).length : null;
-  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), readFailed, stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */

@@ -56,6 +56,7 @@ export function rowOf(report, file = "") {
     filled: a?.filled ?? null, // 끝난 것 가운데 구역 목표를 다 채운 수(모르면 null)
     endings: a?.endings ?? null, // 끝난 것의 종류(done, time, cut). 옛 결과에는 없다
     stopped: a?.stopped ?? 0,
+    readFailed: a?.readFailed ?? 0, // 측정 뒤 풀이를 만들다 난 오류(엔진 문제, 끝남과 실패에서 뺀다)
     stoppedAfterStart: a?.stoppedAfterStart ?? null, // 재생이 시작된 뒤 멈춤(찍다가 포기). 모르면 null
     // 재생 여부를 모르는 멈춤. 이 필드가 없는 결과(stoppedAfterStart도 없음)는 멈춤 전부가 모름
     stoppedUnknown: a?.stoppedUnknown ?? (a?.stoppedAfterStart == null ? a?.stopped ?? 0 : 0),
@@ -163,6 +164,7 @@ export function compare(rows) {
       connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
       // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
       stopped: both.reduce((a, r) => a + r.stopped, 0),
+      readFailed: both.reduce((a, r) => a + r.readFailed, 0),
       // 재생 뒤 멈춤(찍다가 포기)은 확인된 것만 더하고, started 기록이 없어 재생 여부를 모르는 결과의 멈춤은 stoppedUnknown으로 따로
       stoppedAfterStart: both.reduce((a, r) => a + (r.stoppedAfterStart ?? 0), 0),
       stoppedUnknown: both.reduce((a, r) => a + r.stoppedUnknown, 0),

@@ -329,7 +329,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   const front = summarize([run(1, 6), run(1.5, 6), run(2, 6)]);
   // 정면만은 한 번 실패하고 다시 찍었다: 실패까지 포함하면 끝난 촬영 한 번당 시간이 늘어난다
   const frontTries = attemptSummary([{ outcome: "done", seconds: 6 }, { outcome: "failed", reason: "none", seconds: 20 }, { outcome: "done", seconds: 6 }, { outcome: "done", seconds: 6 }]);
-  assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { none: 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 0, stoppedAfterStart: 0, stoppedUnknown: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
+  assert.deepEqual(frontTries, { tried: 4, done: 3, endings: { done: 3, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { none: 1 }, connectFailed: 0, connectFailedReasons: {}, readFailed: 0, stopped: 0, stoppedAfterStart: 0, stoppedUnknown: 0, stoppedSeconds: 0, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 38, secondsPerDone: 12.7 });
   const rows = [
     rowOf({ study: "T", who: "A", summary: turn }, "a-turn"), rowOf({ study: "T", who: "A", mode: "front", attempts: frontTries, summary: front }, "a-front"),
     rowOf({ study: "T", who: "B", mode: "front", summary: front }, "b-front"), // 짝 없음: 방식 비교에서 뺀다
@@ -398,7 +398,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const c = compare([rowOf({ study: "T", who: "C", summary: cTurn }), rowOf({ study: "T", who: "C", mode: "front", summary: cFront })]).metrics.opposite;
   assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
-  assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { "error:TypeError": 1 }, connectFailed: 0, connectFailedReasons: {}, stopped: 1, stoppedAfterStart: 0, stoppedUnknown: 1, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
+  assert.deepEqual(tries, { tried: 3, done: 1, endings: { done: 1, time: 0, cut: 0 }, filled: null, failed: 1, reasons: { "error:TypeError": 1 }, connectFailed: 0, connectFailedReasons: {}, readFailed: 0, stopped: 1, stoppedAfterStart: 0, stoppedUnknown: 1, stoppedSeconds: 1, connectWaitSeconds: 0, retryWaitSeconds: 0, totalSeconds: 11, secondsPerDone: 11 }, "멈춘 시도의 시간은 따로 둔다");
   const waited = attemptSummary([{ outcome: "failed", reason: "dark", seconds: 4, retryWait: 3 }, { outcome: "done", seconds: 8 }]);
   assert.deepEqual([waited.retryWaitSeconds, waited.totalSeconds, waited.secondsPerDone], [3, 15, 15], "실패 뒤 기다린 시간도 소요 시간에 든다");
   const first = attemptSummary([{ outcome: "done", seconds: 8, connectWait: 5 }, { outcome: "done", seconds: 8, connectWait: 0.2 }]);
@@ -465,6 +465,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 섞여 있어도 확인된 것은 센다: 재생 뒤 멈춤 1, 모름 1
   const mix = attemptSummary([{ outcome: "stopped", seconds: 3, started: true }, { outcome: "stopped", seconds: 3 }]);
   assert.deepEqual([mix.stoppedAfterStart, mix.stoppedUnknown], [1, 1]);
+  // 풀이 오류는 끝남에도 실패에도 넣지 않는다
+  const re = attemptSummary([{ outcome: "done", seconds: 5 }, { outcome: "read-error", reason: "read:TypeError", seconds: 6, started: true }]);
+  assert.deepEqual([re.done, re.failed, re.readFailed, re.totalSeconds], [1, 0, 1, 5]);
   // 이 필드들이 없는 더 옛 결과는 멈춤 전부가 모름
   assert.equal(rowOf({ attempts: { tried: 2, done: 0, failed: 0, stopped: 2 }, summary: {} }).stoppedUnknown, 2);
   // 두 촬영의 시작 시각이 같으면 순서를 알 수 없다

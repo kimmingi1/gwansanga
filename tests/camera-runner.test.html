@@ -300,8 +300,17 @@ $("repeat").onclick = async () => {
       }
       cue(finished.measurement ? `${i + 1}번째 다 됐어요` : "", true);
       if (!finished.measurement) break; // 멈춤
-      const reading = one.read(finished.measurement);
-      runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
+      // 측정은 됐지만 풀이를 만들다 오류가 나면 그 시도를 끝남이 아니라 풀이 오류(read-error)로 고쳐 적고 연속 촬영을 끝낸다:
+      // 끝남 수와 runs가 어긋나지 않게, 엔진 오류가 방식의 실패로 세지지 않게(#36 리뷰)
+      let run1;
+      try {
+        const reading = one.read(finished.measurement);
+        run1 = { ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() };
+      } catch (error) {
+        Object.assign(attempts[attempts.length - 1], { outcome: "read-error", reason: `read:${error?.name ?? "Error"}` });
+        throw error;
+      }
+      runs.push(run1);
       report = buildReport();
       // 화면에는 진행만 보인다. 부위별 수치와 판정은 동의한 뒤 결과 복사로만 나간다(#36 리뷰)
       $("summary").textContent = `끝난 촬영 ${runs.length}번, 실패 ${attempts.filter((a) => a.outcome === "failed" || a.outcome === "error").length}번. 자세한 결과는 끝난 뒤 동의하고 "결과 복사"로 보냅니다`;
