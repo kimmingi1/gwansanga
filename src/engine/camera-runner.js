@@ -23,6 +23,22 @@ const VENDOR = new URL("./vendor/mediapipe/", import.meta.url).href;
 
 /** 촬영 조건. capture-room.js의 STRICT, 중간전시 app-v3.js captureOptions()와 같다. */
 export const STRICT = { maxPitch: 8, maxPitchDown: 20, maxRoll: 15, maxCenterOffset: 0.12, minFaceFill: 0.36, maxFaceFill: 0.55, limits: { smile: 0.2, jawOpen: 0.08, blink: 0.4, frown: 0.25 } };
+/**
+ * 정면 고정 촬영(이슈 #35 시험용). STRICT 위에 겹쳐 쓴다: runCamera({ options: { ...STRICT, ...FRONT_ONLY } }).
+ * 고개를 돌리라고 하지 않고 정면 장면만 모은다. 양옆 장면이 없으므로 estimate()가 양쪽 보정 오차를 서로 지우는
+ * 일도 없다: 대신 정면에 가까운 장면(|yaw| 12도 이하)만 받고 그것을 한 묶음으로 본다(sideYaw를 maxYaw와 같게).
+ * 장면 수 40은 돌리기 방식의 합(15 + 10 + 10)과 비슷하게 맞춘 값. ARTIFICIAL, 모두.
+ */
+export const FRONT_ONLY = Object.freeze({
+  maxYaw: 12,
+  // 받는 각도만 좁히고, 장면 가중치는 고개 돌리기와 같은 기준(CAPTURE.maxYaw 26)으로 매긴다(같은 장면이 방식에 따라 다른 무게를 갖지 않게)
+  weightYaw: 26,
+  sideYaw: 12,
+  zones: Object.freeze({ front: Object.freeze({ min: -12, max: 12, frames: 40 }) }),
+  zoneOrder: Object.freeze(["front"]),
+  // 촬영을 끝내는 조건은 정면 한 구역이지만, 품질 점수의 방향 몫은 고개 돌리기(정면·왼쪽·오른쪽)와 같은 3방향 기준으로 매긴다
+  qualityTurnZones: 3,
+});
 const TIME_LIMIT_MS = 40000; // ARTIFICIAL: 얼굴을 처음 본 뒤 이만큼 지나면 모은 것으로 끝낸다(capture-room.js와 같음)
 const MIN_AT_LIMIT = 15; // ARTIFICIAL: ...쓸 만한 프레임이 이만큼은 있을 때. 모자라면 failed(측정을 풀이에 쓰지 않음)
 const LIGHT_EVERY_MS = 500; // ARTIFICIAL: 화면 밝기를 재는 간격
@@ -147,6 +163,8 @@ let current = null;
  * engine     createEngine()으로 만든 엔진. 측정(session)은 여기서 만든다.
  * video      <video> 요소. 거울처럼 보이게 하는 것은 화면 쪽 CSS 몫.
  * onFrame    프레임마다 { report: FrameReport, face: {x, y, fill} | null, tier, t }.
+ * onStream   카메라 스트림을 받아 video에 붙인 때 한 번(인자 없음). 권한 대기와 그 뒤를 나눠 잴 때 쓴다.
+ * onPlaying  video 재생이 시작된 때 한 번(인자 없음, 첫 판독 전). 연결·재생 오류와 판독 오류를 나눌 때 쓴다.
  * inspect    시험용. 받아들인 장면마다 보정 전후 값(engine.startMeasurement의 inspect, KNOWN_ISSUES 3).
  * 돌려주는 것 { session, cut(), stop(), finished: Promise<{ outcome, measurement, reason? }> }.
  *            outcome: done(다 모임), time(이 실행기의 시간 제한), cut(부르는 쪽이 cut()으로 끊음),
@@ -160,7 +178,7 @@ let current = null;
  * 시험용으로 reader(createFrameReader 대신), openStream, nextFrame, now를 바꿔 넣을 수 있다.
  */
 export function runCamera({
-  engine, video, onFrame = () => {}, inspect = null, camera = CAMERA, options = STRICT,
+  engine, video, onFrame = () => {}, onStream = () => {}, onPlaying = () => {}, inspect = null, camera = CAMERA, options = STRICT,
   timeLimitMs = TIME_LIMIT_MS, minFramesAtLimit = MIN_AT_LIMIT,
   reader = null, openStream = openCameraStream, nextFrame = null, now = () => performance.now(),
 } = {}) {
@@ -217,11 +235,18 @@ export function runCamera({
       }
       stream = opened;
       video.srcObject = stream;
+      onStream();
+      // onStream 안에서 stop()이나 cut()을 불렀으면 재생을 기다리지 않고 끝낸다(아직 wake가 없어 깨울 수 없으므로)
+      if (stopped) return end("stopped");
+      if (cutting) return end("cut");
       const playing = Promise.resolve(video.play?.());
       await Promise.race([playing, woken()]);
       wake = null;
       if (stopped) { playing.catch(() => {}); return end("stopped"); }
       if (cutting) { playing.catch(() => {}); return end("cut"); }
+      onPlaying();
+      if (stopped) return end("stopped");
+      if (cutting) return end("cut");
       const frames = reader ?? createFrameReader(video);
       const next = nextFrame ?? videoFrames(video, () => stopped);
       frameWait = next;
