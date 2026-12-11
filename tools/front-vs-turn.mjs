@@ -178,7 +178,9 @@ export function compare(rows) {
     evidenceSame: metric(same("evidences", "evidenceSame"), 1),
     spread: metric((p, mode) => shared.get(p)[mode], 2),
     // 끝난 촬영 시간은 두 방식의 시작점(secondsDoneFrom)이 같은 참가자끼리만 견준다
-    secondsDone: metric((p, mode) => (p.turn.secondsDoneFrom === p.front.secondsDoneFrom ? p[mode].secondsDone : null), 1),
+    // 시작점(secondsDoneFrom)마다 따로 낸다: 두 방식 모두 카메라 연결 뒤부터 잰 참가자(connect)와 첫 쓸 만한 장면 뒤부터 잰
+    // 참가자(firstFrame)를 한 평균에 섞지 않게. 두 방식의 시작점이 다른 참가자는 어디에도 넣지 않는다
+    secondsDone: Object.fromEntries(["connect", "firstFrame"].map((from) => [from, metric((p, mode) => (p.turn.secondsDoneFrom === from && p.front.secondsDoneFrom === from ? p[mode].secondsDone : null), 1)])),
     // 실패까지 포함한 시간은 두 방식 모두 시도 기록이 있는 참가자만
     secondsWithFailures: metric(field("secondsWithFailures"), 1),
     // 위 값은 끝난 촬영이 0건인 참가자를 뺀다. 그 시간이 묻히지 않게 두 방식 모두 시도 기록이 있는 참가자의

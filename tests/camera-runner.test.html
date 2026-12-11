@@ -289,8 +289,13 @@ $("repeat").onclick = async () => {
 $("copy").onclick = async () => {
   // 측정 수치는 동의한 팀원이나 리허설 참가자에게서만 받는다(DECISIONS 7). 확인하고 동의해야 복사한다
   if (!$("consent").checked) { $("between").textContent = "결과 복사 전에: 안내의 복사 항목을 확인하고 동의 칸에 표시해 주세요"; return; }
-  const text = JSON.stringify(report, null, 2);
-  try { await navigator.clipboard.writeText(text); $("between").textContent = "복사했습니다. 받는 사람에게 붙여 보내세요"; } catch {
+  const mine = report; // 복사를 기다리는 동안 다음 촬영이 시작되면(report가 바뀜) 화면을 건드리지 않는다
+  const text = JSON.stringify(mine, null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+    if (report === mine) $("between").textContent = "복사했습니다. 받는 사람에게 붙여 보내세요";
+  } catch {
+    if (report !== mine) return; // 앞 사람의 결과를 새 촬영 화면에 다시 띄우지 않게
     // 휴대폰 브라우저에서 자동 복사가 막히면 전체를 보여 주고 손으로 복사하게 한다
     $("summary").textContent = text;
     $("between").textContent = "자동 복사가 안 됩니다. 아래 글을 길게 눌러 전부 선택해 복사하세요";

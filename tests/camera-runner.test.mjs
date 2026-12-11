@@ -316,7 +316,7 @@ test("연속 촬영: 부위 값의 흔들림(spread)과 평균 시간을 세고,
   assert.deepEqual(metrics.spread, { pairs: 1, turn: 0.5, front: 0.25 });
   assert.equal(modes.front.failed, 0, "돌리기 쪽에 시도 기록이 없으므로 실패 비교에 넣지 않는다");
   assert.deepEqual(oneSided, [{ who: "A", mode: "front", tried: 4, failed: 1, reasons: { none: 1 } }], "한쪽에만 있는 실패는 따로 알린다");
-  assert.deepEqual(metrics.secondsDone, { pairs: 1, turn: 12, front: 6 });
+  assert.deepEqual(metrics.secondsDone, { connect: { pairs: 0, turn: null, front: null }, firstFrame: { pairs: 1, turn: 12, front: 6 } });
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "실패 포함 시간은 두 방식 모두 시도 기록이 있어야 견준다");
   assert.deepEqual([modes.turn.withAttempts, modes.front.withAttempts], [0, 0]);
   assert.deepEqual(perPerson, [{ who: "A", order: null, commonParts: 2, spreadDiff: -0.25, secondsDiff: null }]);
@@ -395,7 +395,7 @@ test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 �
   const old = compare([rowOf({ startedAt: 52345.6, who: "C", summary: s }), rowOf({ startedAt: "2026-12-11T09:00:00Z", who: "C", mode: "front", summary: s })]);
   assert.equal(rowOf({ summary: { meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }, { outcome: "failed", seconds: 3 }, { outcome: "done", seconds: 11 }] }).secondsDone, 10, "끝난 촬영의 시간은 연결 뒤부터 잰 tries로");
   const mixed = compare([rowOf({ who: "D", summary: { runs: 2, meanSeconds: 4 } }), rowOf({ who: "D", mode: "front", summary: { runs: 2, meanSeconds: 4 }, tries: [{ outcome: "done", seconds: 9 }] })]);
-  assert.deepEqual(mixed.metrics.secondsDone, { pairs: 0, turn: null, front: null }, "시간을 잰 시작점이 다르면 견주지 않는다");
+  assert.deepEqual(mixed.metrics.secondsDone, { connect: { pairs: 0, turn: null, front: null }, firstFrame: { pairs: 0, turn: null, front: null } }, "시간을 잰 시작점이 다르면 견주지 않는다");
   // 흔들림도 같은 횟수로: 돌리기는 5번째에서만 튐, 정면만은 2번 → 앞 2번끼리 견주면 둘 다 0
   const zRun = (z) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds: 5, headline: "가", evidence: [], names: {}, parts: { eyeSize: { dir: "high", z } } });
   const e = compare([rowOf({ who: "E", summary: summarize([1, 1, 1, 1, 3].map(zRun)) }), rowOf({ who: "E", mode: "front", summary: summarize([1, 1].map(zRun)) })]);
