@@ -483,7 +483,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const bad = readRows(["flip"], () => JSON.stringify({ study: "T", who: "A", summary: { flips: { dirs: {} } } }));
   assert.deepEqual([bad.rows.length, bad.unreadable.map((u) => u.file)], [0, ["flip"]]);
   // 숫자 필드가 글자나 음수면 뺀다
-  const num = readRows(["str", "neg", "ok"], (f) => JSON.stringify({ study: "T", who: f, attempts: { tried: 1, done: f === "str" ? "5" : 1, failed: f === "neg" ? -1 : 0, stopped: 0, totalSeconds: 5, reasons: {} }, summary: {} }));
+  const num = readRows(["str", "neg", "ok"], (f) => JSON.stringify({ study: "T", who: f.toUpperCase(), attempts: { tried: 1, done: f === "str" ? "5" : 1, failed: f === "neg" ? -1 : 0, stopped: 0, totalSeconds: 5, reasons: {} }, summary: {} }));
   assert.deepEqual([num.rows.map((r) => r.file), num.unreadable.map((u) => u.file)], [["ok"], ["str", "neg"]]);
   // 찍다가 포기까지 넣은 시간: 정면은 재생 뒤 8초 만에 멈춤, 고개 돌리기는 5번 끝남(연결 뒤 기준)
   const cw = (list) => list.map((a) => ({ ...a, connectWait: 0 }));
@@ -535,6 +535,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const cr = attemptSummary([{ outcome: "failed", reason: "constructor", seconds: 1 }, { outcome: "done", seconds: 1 }]);
   const crc = compare([rowOf({ study: "T", who: "CR", attempts: cr, summary: summarize([]) }), rowOf({ study: "T", who: "CR", mode: "front", attempts: cr, summary: summarize([]) })]);
   assert.equal(crc.modes.turn.reasons.constructor, 1);
+  // 기호 형식과 건수 관계를 읽을 때 본다
+  const ok1 = attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]);
+  const sym = readRows(["colon", "lower", "over", "frac", "good"], (f) => JSON.stringify({ study: f === "colon" ? "A:B" : "T", who: f === "lower" ? "a" : "A", attempts: f === "over" ? { ...ok1, filled: 2 } : f === "frac" ? { ...ok1, done: 0.5 } : ok1, summary: {} }));
+  assert.deepEqual([sym.rows.map((r) => r.file), sym.unreadable.map((u) => u.file)], [["good"], ["colon", "lower", "over", "frac"]]);
   // connectWait가 숫자가 아니면 연결 뒤 기준으로 보지 않는다
   assert.equal(rowOf({ tries: [{ outcome: "done", seconds: 5, connectWait: null }], summary: {} }).timeFrom, "attemptStart");
   // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다

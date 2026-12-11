@@ -9,7 +9,7 @@
 // 사진이나 영상은 받지 않는다.
 
 import { readFileSync } from "node:fs";
-import { sameRate, sdOf } from "./repeat-summary.mjs";
+import { sameRate, sdOf, checkStudy, checkWho } from "./repeat-summary.mjs";
 
 const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : null);
 /** 두 값이 모두 숫자일 때만 b - a, 아니면 null(없는 값을 0으로 빼지 않게). */
@@ -113,12 +113,36 @@ export function pairUp(rows) {
 // 집계에 쓰는 숫자 필드: 있으면 0 이상의 유한한 숫자여야 한다("5" 같은 글자는 더하기에서 이어 붙는다, #36 리뷰)
 const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "stoppedAfterStartSeconds", "readFailedSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
 const SUMMARY_NUMBERS = ["runs", "meanSeconds"];
+const COUNT_FIELDS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown"];
 const DIRS = ["high", "low", "middle"]; // 부위 판정값(엔진 카드의 dir)
 const TRY_NUMBERS = ["seconds", "connectWait", "retryWait"];
 function checkNumbers(report) {
   const bad = (v) => v != null && !(typeof v === "number" && Number.isFinite(v) && v >= 0);
   const check = (obj, keys, where) => { for (const k of keys) if (obj && bad(obj[k])) throw new Error(`${where}.${k}가 0 이상의 숫자가 아님`); };
   check(report.attempts, ATTEMPT_NUMBERS, "attempts");
+  // 기호는 촬영 페이지와 같은 형식만: 짝짓기 키(study:who)에 쓰는 :가 기호 안에 들어가 다른 참가자와 같은 키가 되지 않게(#36 리뷰)
+  for (const [k, checker] of [["study", checkStudy], ["who", checkWho]]) {
+    const v = report[k];
+    if (v != null && (typeof v !== "string" || !checker(v).ok || checker(v).value !== v)) throw new Error(`${k}가 촬영 페이지의 기호 형식이 아님`);
+  }
+  // 건수는 정수이고 서로 맞아야 한다: filled가 done보다 크면 달성률이 100%를 넘는다(#36 리뷰)
+  const at = report.attempts;
+  if (at != null && typeof at === "object") {
+    for (const k of COUNT_FIELDS) if (at[k] != null && !Number.isInteger(at[k])) throw new Error(`attempts.${k}가 정수가 아님`);
+    for (const part of ["endings", "reasons", "connectFailedReasons"]) for (const [k, v] of Object.entries(at[part] ?? {})) if (!Number.isInteger(v)) throw new Error(`attempts.${part}.${k}가 정수가 아님`);
+    const n = (k) => at[k] ?? 0;
+    const total = (o) => Object.values(o ?? {}).reduce((a, v) => a + v, 0);
+    const rules = [
+      [n("done") + n("failed") + n("connectFailed") + n("stopped") + n("readFailed") <= n("tried"), "done+failed+connectFailed+stopped+readFailed <= tried"],
+      [at.filled == null || at.filled <= n("done"), "filled <= done"],
+      [at.filledStarted == null || at.filledStarted <= n("done") + n("readFailed"), "filledStarted <= done+readFailed"],
+      [n("stoppedAfterStart") + n("stoppedUnknown") <= n("stopped"), "stoppedAfterStart+stoppedUnknown <= stopped"],
+      [at.endings == null || total(at.endings) === n("done"), "endings의 합 = done"],
+      [total(at.reasons) === n("failed"), "reasons의 합 = failed"],
+      [at.connectFailedReasons == null || total(at.connectFailedReasons) === n("connectFailed"), "connectFailedReasons의 합 = connectFailed"],
+    ];
+    for (const [ok, rule] of rules) if (!ok) throw new Error(`attempts 건수가 맞지 않음: ${rule}`);
+  }
   // 시도 집계가 있으면 비교의 바탕이 되는 값은 꼭 있어야 한다: 빠진 값이 0건·0초로 더해지지 않게(#36 리뷰)
   if (report.attempts != null) {
     if (typeof report.attempts !== "object" || Array.isArray(report.attempts)) throw new Error("attempts가 객체가 아님");
