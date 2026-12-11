@@ -59,24 +59,31 @@ export function pairUp(rows) {
 /** 짝지은 참가자만으로 방식마다 평균을 낸다. 부위별 흔들림은 두 방식 모두에 있는 부위만 나란히 둔다. */
 export function compare(rows) {
   const { pairs, unpaired, duplicate, noWho } = pairUp(rows);
+  // 세는 것(사람, 촬영, 시도, 실패)은 짝지은 참가자 모두에서 더한다
   const modes = {};
   for (const mode of ["turn", "front"]) {
     const mine = pairs.map((p) => p[mode]);
     if (!mine.length) continue;
-    const avg = (pick, n = 1) => round(mean(mine.map(pick).filter(Number.isFinite)), n);
     modes[mode] = {
       people: mine.length,
       runs: mine.reduce((a, r) => a + r.runs, 0),
-      headlineSame: avg((r) => r.headlineSame),
-      evidenceSame: avg((r) => r.evidenceSame),
-      spread: avg((r) => r.spread, 2),
-      opposite: mine.flatMap((r) => r.opposite),
       tried: mine.reduce((a, r) => a + (r.tried ?? r.runs), 0),
       failed: mine.reduce((a, r) => a + (r.failed ?? 0), 0),
       reasons: mine.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
-      seconds: avg((r) => r.seconds),
+      opposite: mine.flatMap((r) => r.opposite),
     };
   }
+  // 평균 내는 지표는 지표마다 두 방식 모두에 값이 있는 참가자만 쓴다(한쪽만 빠진 사람이 평균을 기울이지 않게). pairs: 그 사람 수
+  const metric = (pick, n) => {
+    const ok = pairs.filter((p) => Number.isFinite(pick(p.turn)) && Number.isFinite(pick(p.front)));
+    return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p.turn))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p.front))), n) : null };
+  };
+  const metrics = {
+    headlineSame: metric((r) => r.headlineSame, 1),
+    evidenceSame: metric((r) => r.evidenceSame, 1),
+    spread: metric((r) => r.spread, 2),
+    seconds: metric((r) => r.seconds, 1),
+  };
   // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)
   const byPart = {};
   for (const p of pairs) {
@@ -92,7 +99,7 @@ export function compare(rows) {
     .sort((a, b) => b.diff - a.diff || a.id.localeCompare(b.id));
   // 참가자마다 정면만이 더 흔들렸나(+) 덜 흔들렸나(-)
   const perPerson = pairs.map((p) => ({ who: p.who, spreadDiff: diffOf(p.turn.spread, p.front.spread), secondsDiff: diffOf(p.turn.seconds, p.front.seconds, 1) }));
-  return { modes, perPerson, parts, unpaired, duplicate, noWho };
+  return { modes, metrics, perPerson, parts, unpaired, duplicate, noWho };
 }
 
 if (process.argv[1]?.endsWith("front-vs-turn.mjs")) {

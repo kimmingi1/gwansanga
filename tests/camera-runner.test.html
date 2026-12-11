@@ -246,9 +246,11 @@ $("repeat").onclick = async () => {
   } finally { // 어떻게 끝나든 단추와 상태를 되돌린다
     repeating = false; busy(false);
     // 끝난 뒤에 실패한 시도(다시 찍기를 기다리다 멈춤 등)도 복사 결과에 넣는다(#36 리뷰)
-    if (report && runs.length) report = { ...report, attempts: attemptSummary(attempts) };
-    $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : "");
-    $("copy").disabled = !runs.length;
+    // 끝난 촬영이 하나도 없어도 시도가 있었으면 실패 기록을 낸다: 실패가 잦은 방식이 비교에서 빠지지 않게(#36 리뷰)
+    if (runs.length) report = { ...report, attempts: attemptSummary(attempts) };
+    else if (attempts.length) report = { when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), summary: summarize([]), runs: [] };
+    $("between").textContent = failure ?? (runs.length ? `${runs.length}번 찍음. "결과 복사"로 붙여 넣으세요` : attempts.length ? "끝난 촬영은 없지만 실패 기록을 \"결과 복사\"로 보낼 수 있어요" : "");
+    $("copy").disabled = !(runs.length || attempts.length);
   }
 };
 $("copy").onclick = async () => {
