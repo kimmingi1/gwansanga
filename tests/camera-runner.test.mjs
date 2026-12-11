@@ -348,13 +348,20 @@ test("front-vs-turn: 방식별 평균은 지표마다 두 방식 모두에 값�
   assert.deepEqual(metrics.secondsWithFailures, { pairs: 0, turn: null, front: null }, "B의 정면만은 끝난 촬영이 없어 실패 포함 시간이 없다");
 });
 
-test("front-vs-turn: 틀리게 말한 부위는 두 방식 모두 2번 넘게 끝낸 참가자만 세고, 오류로 끝난 시도도 실패로 센다", () => {
-  const row = (who, mode, runs, opposite) => rowOf({ who, mode, summary: { runs, opposite, spread: { mean: null, byPart: {} } } }, `${who}-${mode}`);
+test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 잰 공통 부위만 세고, 오류로 끝난 시도도 실패로 센다", () => {
+  const run = (dirs) => ({ outcome: "done", quality: 0.7, stability: 0.5, seconds: 5, headline: "가", evidence: [], names: {}, parts: Object.fromEntries(Object.entries(dirs).map(([id, dir]) => [id, { dir, z: 0 }])) });
+  // A: 눈은 두 방식 모두 뒤집힘(근거로 나왔든 아니든 같게 센다), 턱은 돌리기에서만 잼(공통 아님)
+  const aTurn = summarize([run({ eyeSize: "high", jawCheek: "high" }), run({ eyeSize: "low", jawCheek: "low" })]);
+  const aFront = summarize([run({ eyeSize: "low" }), run({ eyeSize: "high" })]);
+  assert.deepEqual(aTurn.flips, { measured: ["eyeSize", "jawCheek"], opposite: ["eyeSize", "jawCheek"] });
+  // B: 정면만을 한 번도 끝내지 못함(판정 기록 없음)
+  const bTurn = summarize([run({ noseWidth: "high" }), run({ noseWidth: "low" })]);
+  const bFront = summarize([]);
   const { metrics } = compare([
-    row("A", "turn", 5, ["eyeSize"]), row("A", "front", 5, []),
-    row("B", "turn", 5, ["jawCheek", "noseWidth"]), row("B", "front", 0, []), // B는 정면만을 끝내지 못함: 반전 비교에서 뺀다
+    rowOf({ who: "A", summary: aTurn }), rowOf({ who: "A", mode: "front", summary: aFront }),
+    rowOf({ who: "B", summary: bTurn }), rowOf({ who: "B", mode: "front", summary: bFront }),
   ]);
-  assert.deepEqual(metrics.opposite, { pairs: 1, turn: 1, front: 0, parts: { turn: ["eyeSize"], front: [] } });
+  assert.deepEqual(metrics.opposite, { pairs: 1, commonParts: 1, turn: 1, front: 1, parts: { turn: ["eyeSize"], front: ["eyeSize"] } });
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
   assert.deepEqual(tries, { tried: 3, done: 1, failed: 1, reasons: { "error:TypeError": 1 }, totalSeconds: 12, secondsPerDone: 12 });
 });

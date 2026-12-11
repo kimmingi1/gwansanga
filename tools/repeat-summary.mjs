@@ -54,6 +54,23 @@ export function spreadOf(runs) {
 }
 
 /**
+ * 모든 부위의 판정 반전(근거로 나왔든 아니든). measured: 두 번 넘게 판정이 남은 부위, opposite: 그중 high와 low로 갈린 부위.
+ * 촬영 방식끼리 견줄 때는 두 방식 모두에서 잰 부위만 써야 하므로(이슈 #35), 근거 부위만 보는 summarize().opposite와 따로 둔다.
+ */
+export function flipsOf(runs) {
+  const ids = [...new Set(runs.flatMap((r) => Object.keys(r.parts ?? {})))].sort();
+  const measured = [];
+  const opposite = [];
+  for (const id of ids) {
+    const dirs = runs.map((r) => r.parts?.[id]?.dir).filter(Boolean);
+    if (dirs.length < 2) continue;
+    measured.push(id);
+    if (dirs.includes("high") && dirs.includes("low")) opposite.push(id);
+  }
+  return { measured, opposite };
+}
+
+/**
  * 여러 번 찍은 것의 요약.
  *  headline / evidence   가장 흔한 것과 그 횟수, 두 번씩 짝지었을 때 같은 몫(%)
  *  parts                 한 번이라도 근거로 나온 부위마다: 근거로 나온 횟수(named), 매번의 판정(high, low,
@@ -77,6 +94,7 @@ export function summarize(runs) {
     meanQuality: runs.length ? Math.round((100 * runs.reduce((a, r) => a + r.quality, 0)) / runs.length) / 100 : null,
     meanSeconds: runs.length ? Math.round((10 * runs.reduce((a, r) => a + r.seconds, 0)) / runs.length) / 10 : null,
     spread: spreadOf(runs),
+    flips: flipsOf(runs),
     parts,
   };
 }

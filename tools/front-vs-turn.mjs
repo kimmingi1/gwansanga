@@ -27,7 +27,8 @@ export function rowOf(report, file = "") {
     headlineSame: s.headline?.sameRate ?? null,
     evidenceSame: s.evidence?.sameRate ?? null,
     spreadByPart: s.spread?.byPart ?? {},
-    opposite: s.opposite ?? [],
+    // 모든 부위의 판정 반전(flipsOf). 옛 결과에는 없다
+    flips: s.flips ?? null,
     // 시도 기록(실패와 다시 찍기)은 연속 촬영 결과에만 있다. 단일 촬영과 옛 결과는 null이고, 실패를 0으로 세지 않는다
     attempts: Boolean(a),
     tried: a?.tried ?? null,
@@ -94,14 +95,21 @@ export function compare(rows) {
     return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p, "turn"))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p, "front"))), n) : null };
   };
   const field = (key) => (p, mode) => p[mode][key];
-  // 틀리게 말한 부위(같은 부위가 high와 low로 갈림)는 다시 찍은 것이 있어야 생기므로, 두 방식 모두 끝난 촬영이 2번 이상인 참가자만 센다
-  const repeated = pairs.filter((p) => p.turn.runs >= 2 && p.front.runs >= 2);
-  const opposite = {
-    pairs: repeated.length,
-    turn: repeated.reduce((a, p) => a + p.turn.opposite.length, 0),
-    front: repeated.reduce((a, p) => a + p.front.opposite.length, 0),
-    parts: { turn: repeated.flatMap((p) => p.turn.opposite), front: repeated.flatMap((p) => p.front.opposite) },
-  };
+  // 틀리게 말한 부위(같은 부위가 high와 low로 갈림): 참가자마다 두 방식 모두에서 두 번 넘게 판정한 공통 부위만 센다.
+  // 근거로 나온 부위만 보면 한 방식에서만 근거로 나온 부위의 반전이 그 방식에만 잡히므로. 판정 기록(flips)이 없는 옛 결과는 뺀다
+  const repeated = pairs.filter((p) => p.turn.flips && p.front.flips);
+  const opposite = { pairs: 0, commonParts: 0, turn: 0, front: 0, parts: { turn: [], front: [] } };
+  for (const p of repeated) {
+    const common = p.turn.flips.measured.filter((id) => p.front.flips.measured.includes(id));
+    if (!common.length) continue; // 공통으로 잰 부위가 없으면 견줄 것이 없다
+    opposite.pairs += 1;
+    opposite.commonParts += common.length;
+    for (const mode of ["turn", "front"]) {
+      const flipped = p[mode].flips.opposite.filter((id) => common.includes(id));
+      opposite[mode] += flipped.length;
+      opposite.parts[mode].push(...flipped);
+    }
+  }
   const metrics = {
     headlineSame: metric(field("headlineSame"), 1),
     evidenceSame: metric(field("evidenceSame"), 1),
