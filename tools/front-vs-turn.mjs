@@ -55,7 +55,8 @@ export function rowOf(report, file = "") {
     tried: a?.tried ?? null,
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
-    filled: a?.filled ?? null, // 끝난 것 가운데 구역 목표를 다 채운 수(모르면 null)
+    filled: a?.filled ?? null,
+    filledStarted: a?.filledStarted ?? null, // 끝남과 풀이 오류 가운데 구역 목표를 채운 수(풀이 성공과 별개. 모르면 null) // 끝난 것 가운데 구역 목표를 다 채운 수(모르면 null)
     endings: a?.endings ?? null, // 끝난 것의 종류(done, time, cut). 옛 결과에는 없다
     stopped: a?.stopped ?? 0,
     readFailed: a?.readFailed ?? 0, // 측정 뒤 풀이를 만들다 난 오류(엔진 문제, 끝남과 실패에서 뺀다)
@@ -110,7 +111,7 @@ export function pairUp(rows) {
 }
 
 // 집계에 쓰는 숫자 필드: 있으면 0 이상의 유한한 숫자여야 한다("5" 같은 글자는 더하기에서 이어 붙는다, #36 리뷰)
-const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "stoppedAfterStartSeconds", "readFailedSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
+const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "stoppedAfterStartSeconds", "readFailedSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
 const SUMMARY_NUMBERS = ["runs", "meanSeconds"];
 const TRY_NUMBERS = ["seconds", "connectWait", "retryWait"];
 function checkNumbers(report) {
@@ -188,7 +189,7 @@ export function compare(rows) {
   // 재생 여부를 모르는 멈춤(stoppedUnknown)이 한쪽이라도 있으면 뺀다: 그 멈춤이 재생 뒤였다면 완료율이 부풀므로
   const timedPairs = shotPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect");
   const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && p.turn.stoppedUnknown === 0 && p.front.stoppedUnknown === 0 && begun(p.turn) > 0 && begun(p.front) > 0);
-  const filledStarted = startedPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
+  const filledStarted = startedPairs.filter((p) => p.turn.filledStarted !== null && p.front.filledStarted !== null);
   const startedTimed = startedPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect" && p.turn.stoppedAfterStartSeconds !== null && p.front.stoppedAfterStartSeconds !== null && p.turn.readFailedSeconds !== null && p.front.readFailedSeconds !== null);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
@@ -223,7 +224,7 @@ export function compare(rows) {
       filledPerTry: filledTried.length ? round(filledTried.reduce((x, p) => x + (100 * p[mode].filled) / (p[mode].done + p[mode].failed), 0) / filledTried.length, 1) : null,
       filledPerTryOf: filledTried.length, // 위에 든 사람 수(이 지표는 멈춘 시도를 분모에 넣지 않는다)
       // 시작한 촬영당 목표 달성률(%): 분모에 재생 뒤 멈춤과 풀이 오류도 넣는다(donePerStart와 같은 시작 기준, #36 리뷰)
-      filledPerStart: filledStarted.length ? round(filledStarted.reduce((x, p) => x + (100 * p[mode].filled) / begun(p[mode]), 0) / filledStarted.length, 1) : null,
+      filledPerStart: filledStarted.length ? round(filledStarted.reduce((x, p) => x + (100 * p[mode].filledStarted) / begun(p[mode]), 0) / filledStarted.length, 1) : null,
       filledPerStartOf: filledStarted.length,
       // 구역 목표 달성률(%) = filled / filledOf
       filledRate: (() => { const d = filledPairs.reduce((a, p) => a + p[mode].done, 0); return d ? round((100 * filledPairs.reduce((a, p) => a + p[mode].filled, 0)) / d, 1) : null; })(),
@@ -259,7 +260,8 @@ export function compare(rows) {
     const tz = p.turn.spreadZs, fz = p.front.spreadZs;
     if (tz && fz) {
       for (const id of Object.keys(tz)) {
-        if (!fz[id]) continue;
+        // 파일에 직접 적힌 부위만(constructor 같은 상속 속성 이름이 있는 것처럼 읽히지 않게, #36 리뷰)
+        if (!Object.hasOwn(fz, id)) continue;
         const n = Math.min(tz[id].length, fz[id].length);
         const t = sdOf(tz[id].slice(0, n)), f = sdOf(fz[id].slice(0, n));
         if (Number.isFinite(t) && Number.isFinite(f)) out[id] = { turn: t, front: f };
@@ -294,7 +296,8 @@ export function compare(rows) {
   const flipped = (dirs) => dirs.includes("high") && dirs.includes("low");
   const opposite = { pairs: 0, commonParts: 0, judgements: 0, turn: 0, front: 0, parts: { turn: [], front: [] } };
   for (const p of repeated) {
-    const common = p.turn.flips.measured.filter((id) => p.front.flips.measured.includes(id));
+    // 두 방식 모두 잰 부위 가운데 판정 기록(dirs)이 파일에 직접 적힌 것만
+    const common = p.turn.flips.measured.filter((id) => p.front.flips.measured.includes(id) && Object.hasOwn(p.turn.flips.dirs, id) && Object.hasOwn(p.front.flips.dirs, id));
     if (!common.length) continue; // 공통으로 잰 부위가 없으면 견줄 것이 없다
     opposite.pairs += 1;
     opposite.commonParts += common.length;

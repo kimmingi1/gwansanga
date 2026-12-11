@@ -141,7 +141,10 @@ export function attemptSummary(list) {
   for (const a of done) endings[a.outcome] += 1;
   // 목표 달성: 끝난 것 가운데 구역마다 목표 장면 수를 다 채운 것(filled). 기록이 없는 시도가 있으면 null
   const filled = done.every((a) => typeof a.filled === "boolean") ? done.filter((a) => a.filled).length : null;
-  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), readFailed, stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), stoppedAfterStartSeconds: r1(sum(stopped.filter((x) => x.started === true))), readFailedSeconds: r1(sum(readErrors)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  // 시작한 촬영 기준: 측정까지 간 시도(끝남과 풀이 오류) 가운데 구역 목표를 채운 수. 풀이 성공과는 별개(#36 리뷰)
+  const measured = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut" || a.outcome === "read-error");
+  const filledStarted = measured.every((a) => typeof a.filled === "boolean") ? measured.filter((a) => a.filled).length : null;
+  return { tried: list.length, done: done.length, endings, filled, filledStarted, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), readFailed, stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), stoppedAfterStartSeconds: r1(sum(stopped.filter((x) => x.started === true))), readFailedSeconds: r1(sum(readErrors)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
