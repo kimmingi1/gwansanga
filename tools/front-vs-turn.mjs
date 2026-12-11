@@ -190,6 +190,13 @@ function checkNumbers(report) {
     if (!isObj(flips.dirs) || !Object.values(flips.dirs).every((d) => Array.isArray(d) && d.every((x) => DIRS.includes(x)))) throw new Error("summary.flips.dirs가 부위별 판정(high, low, middle) 목록이 아님");
   }
   if (report.runs != null && (!Array.isArray(report.runs) || !report.runs.every(isObj))) throw new Error("runs가 촬영 목록이 아님");
+  // 부위마다의 기록(spread.zs, flips.dirs)은 끝난 촬영마다 많아야 하나씩이다: 촬영 수보다 많으면 한 번 찍고 뒤집혔다고 셀 수 있다(#36 리뷰)
+  const shots = Array.isArray(report.runs) ? report.runs.length : report.summary?.runs;
+  if (Number.isInteger(shots)) {
+    for (const [where, obj] of [["summary.spread.zs", report.summary?.spread?.zs], ["summary.flips.dirs", report.summary?.flips?.dirs]]) {
+      for (const [id, list] of Object.entries(obj ?? {})) if (Array.isArray(list) && list.length > shots) throw new Error(`${where}.${id}의 기록 수(${list.length})가 끝난 촬영 수(${shots})보다 많음`);
+    }
+  }
   // 촬영 목록이 있으면 건수의 기준이다: 요약의 runs와 끝난 촬영 수(attempts.done)가 목록 길이와 같아야 한다.
   // 시험 페이지는 끝난 시도마다 runs에 하나씩 넣고, 풀이 오류는 read-error로 고쳐 적어 runs에 넣지 않는다(#36 리뷰)
   if (Array.isArray(report.runs)) {

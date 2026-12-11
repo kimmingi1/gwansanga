@@ -589,6 +589,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 끝남인데 재생되지 않았다고 적힌 시도는 앞뒤가 안 맞아 뺀다
   const ns = readRows(["doneNotStarted", "readNotConnected", "doneOk"], (f) => JSON.stringify({ study: "T", who: "A", tries: [{ outcome: f === "readNotConnected" ? "read-error" : "done", reason: f === "readNotConnected" ? "read:TypeError" : null, seconds: 1, connected: f !== "readNotConnected", started: f !== "doneNotStarted" }], summary: {} }));
   assert.deepEqual([ns.rows.map((r) => r.file), ns.unreadable.map((u) => u.file)], [["doneOk"], ["doneNotStarted", "readNotConnected"]]);
+  // 부위 기록 수가 끝난 촬영 수보다 많으면 뺀다
+  const over = readRows(["dirs2", "zs3", "fits"], (f) => JSON.stringify({ study: "T", who: "A", runs: [{ headline: "a", evidence: [] }], summary: { runs: 1, ...(f === "dirs2" ? { flips: { measured: ["eye"], dirs: { eye: ["high", "low"] } } } : f === "zs3" ? { spread: { mean: 1, byPart: {}, zs: { eye: [0, 1, 2] } } } : { spread: { mean: null, byPart: {}, zs: {} } }) } }));
+  assert.deepEqual([over.rows.map((r) => r.file), over.unreadable.map((u) => u.file)], [["fits"], ["dirs2", "zs3"]]);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));
