@@ -132,8 +132,9 @@ export function attemptSummary(list) {
   // 방식의 실패(failed) 뒤의 대기만 더한다. 연결·시작 실패 뒤의 대기는 카메라 문제라 그 방식의 비용이 아니다
   const retryWait = failed.reduce((a, x) => a + (x.retryWait ?? 0), 0);
   const total = sum(done) + sum(failed) + retryWait;
-  const reasons = {};
-  for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
+  // 이유 이름이 constructor 같아도 상속 속성을 읽지 않게 프로토타입 없는 객체에 센다
+  const countBy = (list) => { const acc = Object.create(null); for (const a of list) acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return Object.fromEntries(Object.entries(acc)); };
+  const reasons = countBy(failed);
   const r1 = (x) => Math.round(x * 10) / 10;
   // 끝난 것의 종류(종료 유형): done(실행기가 다 모았다고 끝냄), time(시간 제한), cut(끊음). 풀이는 셋 다 만든다.
   // done은 방향 대기 한도로도 되므로 구역 목표 달성은 아래 filled로 따로 센다
@@ -144,7 +145,7 @@ export function attemptSummary(list) {
   // 시작한 촬영 기준: 측정까지 간 시도(끝남과 풀이 오류) 가운데 구역 목표를 채운 수. 풀이 성공과는 별개(#36 리뷰)
   const measured = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut" || a.outcome === "read-error");
   const filledStarted = measured.every((a) => typeof a.filled === "boolean") ? measured.filter((a) => a.filled).length : null;
-  return { tried: list.length, done: done.length, endings, filled, filledStarted, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), readFailed, stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), stoppedAfterStartSeconds: r1(sum(stopped.filter((x) => x.started === true))), readFailedSeconds: r1(sum(readErrors)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  return { tried: list.length, done: done.length, endings, filled, filledStarted, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: countBy(connectFailed), readFailed, stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), stoppedAfterStartSeconds: r1(sum(stopped.filter((x) => x.started === true))), readFailedSeconds: r1(sum(readErrors)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */

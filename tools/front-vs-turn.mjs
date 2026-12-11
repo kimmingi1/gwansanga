@@ -113,6 +113,7 @@ export function pairUp(rows) {
 // 집계에 쓰는 숫자 필드: 있으면 0 이상의 유한한 숫자여야 한다("5" 같은 글자는 더하기에서 이어 붙는다, #36 리뷰)
 const ATTEMPT_NUMBERS = ["tried", "done", "failed", "filled", "filledStarted", "connectFailed", "readFailed", "stopped", "stoppedAfterStart", "stoppedUnknown", "stoppedSeconds", "stoppedAfterStartSeconds", "readFailedSeconds", "connectWaitSeconds", "retryWaitSeconds", "totalSeconds", "secondsPerDone"];
 const SUMMARY_NUMBERS = ["runs", "meanSeconds"];
+const DIRS = ["high", "low", "middle"]; // 부위 판정값(엔진 카드의 dir)
 const TRY_NUMBERS = ["seconds", "connectWait", "retryWait"];
 function checkNumbers(report) {
   const bad = (v) => v != null && !(typeof v === "number" && Number.isFinite(v) && v >= 0);
@@ -145,7 +146,7 @@ function checkNumbers(report) {
   const flips = report.summary?.flips;
   if (flips != null) {
     if (!Array.isArray(flips.measured) || !flips.measured.every((id) => typeof id === "string")) throw new Error("summary.flips.measured가 부위 목록이 아님");
-    if (!isObj(flips.dirs) || !Object.values(flips.dirs).every(Array.isArray)) throw new Error("summary.flips.dirs가 부위별 목록이 아님");
+    if (!isObj(flips.dirs) || !Object.values(flips.dirs).every((d) => Array.isArray(d) && d.every((x) => DIRS.includes(x)))) throw new Error("summary.flips.dirs가 부위별 판정(high, low, middle) 목록이 아님");
   }
   if (report.runs != null && (!Array.isArray(report.runs) || !report.runs.every(isObj))) throw new Error("runs가 촬영 목록이 아님");
   // 촬영마다 첫 문장(글자)과 근거 부위(글자 목록)가 있어야 일치율을 낸다: 빠지면 undefined끼리 같다고 셈해 일치율이 부풀므로(#36 리뷰)
@@ -201,6 +202,12 @@ export function compare(rows) {
   // 두 방식 모두 기록이 있고 실제로 찍은(끝남이나 실패, shotPairs) 참가자. 끝난 촬영이 없는 쪽은 0건으로 든다(#36 리뷰)
   const endedPairs = shotPairs.filter((p) => p.turn.endings && p.front.endings);
   const filledPairs = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
+  // 이름별 건수를 더한다. 프로토타입 없는 객체에 모아 constructor 같은 이름이 상속 함수를 읽지 않게(#36 리뷰)
+  const tally = (list, start = {}) => {
+    const acc = Object.assign(Object.create(null), start);
+    for (const o of list) for (const [k, v] of Object.entries(o ?? {})) acc[k] = (acc[k] ?? 0) + v;
+    return Object.fromEntries(Object.entries(acc));
+  };
   const modes = {};
   for (const mode of ["turn", "front"]) {
     const mine = pairs.map((p) => p[mode]);
@@ -214,11 +221,11 @@ export function compare(rows) {
       tried: both.reduce((a, r) => a + r.tried, 0),
       // 비교용 실패 건수와 이유는 실패율과 같은 사람들(shotPairs, 두 방식 모두 실제로 찍음)로. 시도 기록이 있는 모든 짝의 건수는 failedAll
       failed: shot.reduce((a, r) => a + r.failed, 0),
-      reasons: shot.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      reasons: tally(shot.map((r) => r.reasons)),
       failedAll: both.reduce((a, r) => a + r.failed, 0),
       // 끝난 종류: 실행기가 다 모았다고 끝냄(done), 시간 제한(time), 끊김(cut). done은 종료 유형일 뿐 구역 목표 달성이 아니다
       // (방향 대기 한도로도 done이 된다. 달성은 아래 filledRate). 두 방식 모두 종류 기록이 있는 참가자만
-      endings: endedPairs.reduce((acc, p) => { for (const [k, v] of Object.entries(p[mode].endings)) acc[k] = (acc[k] ?? 0) + v; return acc; }, { done: 0, time: 0, cut: 0 }),
+      endings: tally(endedPairs.map((p) => p[mode].endings), { done: 0, time: 0, cut: 0 }),
       endingsOf: endedPairs.reduce((a, p) => a + p[mode].done, 0), // 위에 든 끝난 촬영 수
       // 구역 목표를 다 채운 수와, 그것을 셀 수 있었던 끝난 촬영 수(filledOf). done이어도 방향 대기 한도로 끝났으면 못 채운 것이다.
       // 두 방식 모두 filled 기록이 있는 참가자만(같은 사람 집합)
@@ -302,7 +309,9 @@ export function compare(rows) {
   const opposite = { pairs: 0, commonParts: 0, judgements: 0, turn: 0, front: 0, parts: { turn: [], front: [] } };
   for (const p of repeated) {
     // 두 방식 모두 잰 부위 가운데 판정 기록(dirs)이 파일에 직접 적힌 것만
-    const common = p.turn.flips.measured.filter((id) => p.front.flips.measured.includes(id) && Object.hasOwn(p.turn.flips.dirs, id) && Object.hasOwn(p.front.flips.dirs, id));
+    const common = p.turn.flips.measured.filter((id) => p.front.flips.measured.includes(id) && Object.hasOwn(p.turn.flips.dirs, id) && Object.hasOwn(p.front.flips.dirs, id))
+      // 두 방식 모두 판정이 두 번 이상 있어야 반전을 볼 수 있다(#36 리뷰)
+      .filter((id) => Math.min(p.turn.flips.dirs[id].length, p.front.flips.dirs[id].length) >= 2);
     if (!common.length) continue; // 공통으로 잰 부위가 없으면 견줄 것이 없다
     opposite.pairs += 1;
     opposite.commonParts += common.length;

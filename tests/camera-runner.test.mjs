@@ -525,6 +525,16 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const ownT = summarize([]); ownT.spread = { mean: 0.1, byPart: { constructor: 0.1 }, zs: { constructor: [0, 1] } };
   const own = compare([rowOf({ study: "T", who: "OW", summary: ownT }), rowOf({ study: "T", who: "OW", mode: "front", summary: { ...summarize([]), spread: { mean: 0.1, byPart: {}, zs: {} } } })]);
   assert.deepEqual(own.parts, []);
+  // 판정이 한 번뿐인 부위는 반전 비교에서 빼고, 판정값은 high, low, middle만
+  const fl = (dirs) => ({ ...summarize([]), flips: { measured: Object.keys(dirs), opposite: [], dirs } });
+  const one = compare([rowOf({ study: "T", who: "F1", summary: fl({ eye: ["high"] }) }), rowOf({ study: "T", who: "F1", mode: "front", summary: fl({ eye: ["high", "low"] }) })]);
+  assert.deepEqual([one.metrics.opposite.pairs, one.metrics.opposite.commonParts], [0, 0]);
+  const dv = readRows(["up"], () => JSON.stringify({ study: "T", who: "A", summary: fl({ eye: ["up", "high"] }) }));
+  assert.deepEqual(dv.unreadable.map((u) => u.file), ["up"]);
+  // 실패 이유 이름이 constructor여도 건수로 더한다
+  const cr = attemptSummary([{ outcome: "failed", reason: "constructor", seconds: 1 }, { outcome: "done", seconds: 1 }]);
+  const crc = compare([rowOf({ study: "T", who: "CR", attempts: cr, summary: summarize([]) }), rowOf({ study: "T", who: "CR", mode: "front", attempts: cr, summary: summarize([]) })]);
+  assert.equal(crc.modes.turn.reasons.constructor, 1);
   // connectWait가 숫자가 아니면 연결 뒤 기준으로 보지 않는다
   assert.equal(rowOf({ tries: [{ outcome: "done", seconds: 5, connectWait: null }], summary: {} }).timeFrom, "attemptStart");
   // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다
