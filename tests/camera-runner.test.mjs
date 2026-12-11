@@ -425,6 +425,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const rate = attemptSummary([...[1, 2, 3, 4].map(() => ({ outcome: "done", seconds: 5, connected: true })), { outcome: "failed", reason: "none", seconds: 5, connected: true }, { outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const rr = compare([rowOf({ who: "K", attempts: rate, summary: summarize([]) }), rowOf({ who: "K", mode: "front", attempts: rate, summary: summarize([]) })]);
   assert.deepEqual([rr.modes.turn.tried, rr.modes.turn.failRate], [6, 20]);
+  // 리뷰의 예: A는 두 방식 모두 0%, B는 모두 50%. 시도 횟수가 달라도 참가자 평균은 두 방식 모두 25%
+  const triesOf = (d, f) => attemptSummary([...Array(d)].map(() => ({ outcome: "done", seconds: 5, connected: true, started: true })).concat([...Array(f)].map(() => ({ outcome: "failed", reason: "none", seconds: 5, connected: true, started: true }))));
+  const fw = compare([rowOf({ who: "A", attempts: triesOf(5, 0), summary: summarize([]) }), rowOf({ who: "A", mode: "front", attempts: triesOf(2, 0), summary: summarize([]) }), rowOf({ who: "B", attempts: triesOf(1, 1), summary: summarize([]) }), rowOf({ who: "B", mode: "front", attempts: triesOf(3, 3), summary: summarize([]) })]);
+  assert.deepEqual([fw.modes.turn.failRate, fw.modes.front.failRate, fw.modes.turn.failRatePooled, fw.modes.front.failRatePooled], [25, 25, 14.3, 37.5]);
   const denied = attemptSummary([{ outcome: "error", reason: "error:NotAllowedError", seconds: 0, connected: false }]);
   const dd = compare([rowOf({ who: "L", attempts: rate, summary: summarize([]) }), rowOf({ who: "L", mode: "front", attempts: denied, summary: summarize([]) })]);
   assert.deepEqual([dd.modes.turn.failRate, dd.modes.turn.failRateOf, dd.modes.front.connectFailed], [null, 0, 1], "한쪽에서 못 찍은 사람은 실패율에서 빼고 연결 실패는 따로 남긴다");

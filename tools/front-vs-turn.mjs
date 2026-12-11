@@ -124,7 +124,10 @@ export function compare(rows) {
       filledRate: (() => { const d = filledPairs.reduce((a, p) => a + p[mode].done, 0); return d ? round((100 * filledPairs.reduce((a, p) => a + p[mode].filled, 0)) / d, 1) : null; })(),
       // 실패율: 실제로 끝났거나(done) 실패한(failed) 촬영만을 분모로(연결 실패와 멈춤은 뺀다). 두 방식 모두 그런 촬영이 있는
       // 참가자만(한쪽에서 권한을 거부해 못 찍은 사람이 다른 쪽 실패율에만 들지 않게). tried는 전체 시도 수로 그대로
-      failRate: (() => { const d = shotPairs.reduce((x, p) => x + p[mode].done + p[mode].failed, 0); return d ? round((100 * shotPairs.reduce((x, p) => x + p[mode].failed, 0)) / d, 1) : null; })(),
+      // 참가자마다 방식별 실패율을 낸 뒤 같은 무게로 평균(시도 횟수가 많은 사람이 결과를 끌지 않게, #36 리뷰)
+      failRate: shotPairs.length ? round(shotPairs.reduce((x, p) => x + (100 * p[mode].failed) / (p[mode].done + p[mode].failed), 0) / shotPairs.length, 1) : null,
+      // 전체 시도를 합쳐 낸 실패율(참고용)
+      failRatePooled: (() => { const d = shotPairs.reduce((x, p) => x + p[mode].done + p[mode].failed, 0); return d ? round((100 * shotPairs.reduce((x, p) => x + p[mode].failed, 0)) / d, 1) : null; })(),
       failRateOf: shotPairs.length, // 실패율에 든 사람 수
       // 카메라 연결 실패(권한 거부 등)는 방식의 실패율에 넣지 않고 따로
       connectFailed: both.reduce((a, r) => a + r.connectFailed, 0),
