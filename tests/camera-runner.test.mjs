@@ -509,6 +509,12 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const tr = cw([{ outcome: "read-error", reason: "read:TypeError", seconds: 20, connected: true, started: true }]);
   const atr = compare([rowOf({ study: "T", who: "AR", attempts: attemptSummary(t5), tries: t5, summary: summarize([]) }), rowOf({ study: "T", who: "AR", mode: "front", attempts: attemptSummary(tr), tries: tr, summary: summarize([]) })]);
   assert.equal(atr.metrics.attemptTimeStarted.front.seconds, 20);
+  // 시작한 촬영당 목표 달성률: 정면 4번 재생 뒤 멈춤, 5번째에 채움 → 20%(filledPerTry는 멈춤을 빼서 100%)
+  const fs4 = attemptSummary([...Array(4)].map(() => ({ outcome: "stopped", seconds: 5, started: true })).concat([{ outcome: "done", filled: true, seconds: 5, started: true }]));
+  const fpS = compare([rowOf({ study: "T", who: "FS", attempts: ok5, summary: summarize([]) }), rowOf({ study: "T", who: "FS", mode: "front", attempts: fs4, summary: summarize([]) })]);
+  assert.deepEqual([fpS.modes.front.filledPerStart, fpS.modes.front.filledPerTry, fpS.modes.turn.filledPerStart], [20, 100, 100]);
+  // connectWait가 숫자가 아니면 연결 뒤 기준으로 보지 않는다
+  assert.equal(rowOf({ tries: [{ outcome: "done", seconds: 5, connectWait: null }], summary: {} }).timeFrom, "attemptStart");
   // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다
   const tA = attemptSummary([{ outcome: "done", seconds: 10 }]);
   const tm = compare([rowOf({ study: "T", who: "K", attempts: tA, tries: [{ outcome: "done", seconds: 10, connectWait: 1 }], summary: summarize([]) }), rowOf({ study: "T", who: "K", mode: "front", attempts: tA, tries: [{ outcome: "done", seconds: 10 }], summary: summarize([]) })]);

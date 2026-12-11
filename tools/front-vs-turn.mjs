@@ -28,7 +28,7 @@ export function rowOf(report, file = "") {
   const s = report.summary ?? {};
   const a = report.attempts ?? null;
   // 시도마다의 시간을 카메라 연결 뒤부터 쟀나(모든 tries에 connectWait가 있음)
-  const fromConnect = Array.isArray(report.tries) && report.tries.length > 0 && report.tries.every((t) => t && "connectWait" in t);
+  const fromConnect = Array.isArray(report.tries) && report.tries.length > 0 && report.tries.every((t) => t && Number.isFinite(t.connectWait));
   return {
     file,
     who: report.who ?? null,
@@ -188,6 +188,7 @@ export function compare(rows) {
   // 재생 여부를 모르는 멈춤(stoppedUnknown)이 한쪽이라도 있으면 뺀다: 그 멈춤이 재생 뒤였다면 완료율이 부풀므로
   const timedPairs = shotPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect");
   const startedPairs = logged.filter((p) => p.turn.stoppedAfterStart !== null && p.front.stoppedAfterStart !== null && p.turn.stoppedUnknown === 0 && p.front.stoppedUnknown === 0 && begun(p.turn) > 0 && begun(p.front) > 0);
+  const filledStarted = startedPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   const startedTimed = startedPairs.filter((p) => p.turn.timeFrom === "connect" && p.front.timeFrom === "connect" && p.turn.stoppedAfterStartSeconds !== null && p.front.stoppedAfterStartSeconds !== null && p.turn.readFailedSeconds !== null && p.front.readFailedSeconds !== null);
   const filledTried = shotPairs.filter((p) => p.turn.filled !== null && p.front.filled !== null);
   // 두 방식 모두 끝난 촬영이 있는 참가자만(한쪽에서 못 찍은 사람의 빈 기록이 다른 쪽만 세게 하지 않게)
@@ -220,7 +221,10 @@ export function compare(rows) {
       // 시도 기준 구역 목표 달성률(%): 참가자마다 filled / (done + failed)를 내 같은 무게로 평균. 한 방식이 모두 실패한 사람도 든다.
       // 대상은 두 방식 모두 실제로 찍었고(shotPairs) filled 기록이 있는 참가자
       filledPerTry: filledTried.length ? round(filledTried.reduce((x, p) => x + (100 * p[mode].filled) / (p[mode].done + p[mode].failed), 0) / filledTried.length, 1) : null,
-      filledPerTryOf: filledTried.length, // 위에 든 사람 수
+      filledPerTryOf: filledTried.length, // 위에 든 사람 수(이 지표는 멈춘 시도를 분모에 넣지 않는다)
+      // 시작한 촬영당 목표 달성률(%): 분모에 재생 뒤 멈춤과 풀이 오류도 넣는다(donePerStart와 같은 시작 기준, #36 리뷰)
+      filledPerStart: filledStarted.length ? round(filledStarted.reduce((x, p) => x + (100 * p[mode].filled) / begun(p[mode]), 0) / filledStarted.length, 1) : null,
+      filledPerStartOf: filledStarted.length,
       // 구역 목표 달성률(%) = filled / filledOf
       filledRate: (() => { const d = filledPairs.reduce((a, p) => a + p[mode].done, 0); return d ? round((100 * filledPairs.reduce((a, p) => a + p[mode].filled, 0)) / d, 1) : null; })(),
       // 실패율: 실제로 끝났거나(done) 실패한(failed) 촬영만을 분모로(연결 실패와 멈춤은 뺀다). 두 방식 모두 그런 촬영이 있는
