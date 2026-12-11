@@ -9,6 +9,7 @@
 // 사진이나 영상은 받지 않는다.
 
 import { readFileSync } from "node:fs";
+import { sameRate } from "./repeat-summary.mjs";
 
 const round = (v, n = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : null);
 /** 두 값이 모두 숫자일 때만 b - a, 아니면 null(없는 값을 0으로 빼지 않게). */
@@ -29,6 +30,9 @@ export function rowOf(report, file = "") {
     runs: s.runs ?? 0,
     headlineSame: s.headline?.sameRate ?? null,
     evidenceSame: s.evidence?.sameRate ?? null,
+    // 끝난 촬영마다의 첫 문장과 근거(찍은 차례대로). 두 방식의 일치율을 같은 횟수로 맞춰 다시 낼 때 쓴다
+    headlines: Array.isArray(report.runs) ? report.runs.map((r) => r.headline) : null,
+    evidences: Array.isArray(report.runs) ? report.runs.map((r) => (r.evidence ?? []).join(",")) : null,
     spreadByPart: s.spread?.byPart ?? {},
     // 모든 부위의 판정 반전(flipsOf). 옛 결과에는 없다
     flips: s.flips ?? null,
@@ -37,6 +41,8 @@ export function rowOf(report, file = "") {
     tried: a?.tried ?? null,
     failed: a?.failed ?? null,
     reasons: a?.reasons ?? {},
+    stopped: a?.stopped ?? 0,
+    stoppedSeconds: a?.stoppedSeconds ?? 0,
     secondsDone: s.meanSeconds ?? null, // 끝난 촬영만의 평균
     secondsWithFailures: a?.secondsPerDone ?? null, // 실패까지 포함해 끝난 촬영 한 번당(끝난 것이 없으면 null)
     totalSeconds: a?.totalSeconds ?? null, // 실패까지 포함한 전체 시도 시간
@@ -84,6 +90,9 @@ export function compare(rows) {
       tried: both.reduce((a, r) => a + r.tried, 0),
       failed: both.reduce((a, r) => a + r.failed, 0),
       reasons: both.reduce((acc, r) => { for (const [k, v] of Object.entries(r.reasons)) acc[k] = (acc[k] ?? 0) + v; return acc; }, {}),
+      // 멈춘 시도(사람이 멈춤을 누름): tried에는 들지만 실패도 끝남도 아니다
+      stopped: both.reduce((a, r) => a + r.stopped, 0),
+      stoppedSeconds: round(both.reduce((a, r) => a + r.stoppedSeconds, 0), 1),
     };
   }
   const oneSided = pairs.filter((p) => p.turn.attempts !== p.front.attempts)
@@ -102,6 +111,13 @@ export function compare(rows) {
     return { pairs: ok.length, turn: ok.length ? round(mean(ok.map((p) => pick(p, "turn"))), n) : null, front: ok.length ? round(mean(ok.map((p) => pick(p, "front"))), n) : null };
   };
   const field = (key) => (p, mode) => p[mode][key];
+  // 일치율은 두 방식의 끝난 촬영 수 중 적은 쪽(앞에서부터)으로 맞춰 다시 낸다(짝 1개와 10개의 일치율을 나란히 두지 않게).
+  // 촬영마다의 기록이 없는 옛 결과는 두 방식의 횟수가 같을 때만 요약값을 쓴다
+  const same = (list, summaryKey) => (p, mode) => {
+    const t = p.turn[list], f = p.front[list];
+    if (t && f) return sameRate(p[mode][list].slice(0, Math.min(t.length, f.length)));
+    return p.turn.runs === p.front.runs ? p[mode][summaryKey] : null;
+  };
   // 판정 반전(같은 부위가 high와 low로 갈림. 정답과 견준 것이 아니라 다시 찍을 때 뒤집혔는지만 본다): 참가자마다 두 방식 모두에서 두 번 넘게 판정한 공통 부위만 센다.
   // 근거로 나온 부위만 보면 한 방식에서만 근거로 나온 부위의 반전이 그 방식에만 잡히므로. 판정 기록(flips.dirs)이 없는 옛 결과는 뺀다.
   // 판정을 많이 한 쪽이 반전을 볼 기회가 더 많으므로, 부위마다 두 방식의 판정 횟수 중 적은 쪽(앞에서부터)으로 맞춘다
@@ -124,8 +140,8 @@ export function compare(rows) {
     }
   }
   const metrics = {
-    headlineSame: metric(field("headlineSame"), 1),
-    evidenceSame: metric(field("evidenceSame"), 1),
+    headlineSame: metric(same("headlines", "headlineSame"), 1),
+    evidenceSame: metric(same("evidences", "evidenceSame"), 1),
     spread: metric((p, mode) => shared.get(p)[mode], 2),
     secondsDone: metric(field("secondsDone"), 1),
     // 실패까지 포함한 시간은 두 방식 모두 시도 기록이 있는 참가자만

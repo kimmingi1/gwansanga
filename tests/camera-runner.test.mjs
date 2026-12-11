@@ -390,6 +390,16 @@ test("front-vs-turn: 한 번 찍기 결과는 빼고 알리며, 먼저 찍은 �
   assert.deepEqual(orders, { frontFirst: 1, turnFirst: 0, unknown: 0 });
 });
 
+test("front-vs-turn: 일치율은 두 방식의 같은 촬영 횟수로 맞추고, 멈춘 시도는 따로 센다", () => {
+  const rep = (who, mode, heads, attempts) => rowOf({ kind: "repeat", who, mode, attempts, summary: summarize([]), runs: heads.map((h) => ({ headline: h, evidence: [h] })) });
+  const a5 = attemptSummary([...[1, 2, 3, 4, 5].map(() => ({ outcome: "done", seconds: 6 })), ...[1, 2, 3].map(() => ({ outcome: "stopped", seconds: 4 }))]);
+  const a2 = attemptSummary([1, 2].map(() => ({ outcome: "done", seconds: 6 })));
+  // 돌리기는 앞 2번이 같고 뒤에서 갈림, 정면만은 2번만 찍음: 앞 2번끼리 견주면 둘 다 100
+  const { metrics, modes } = compare([rep("A", "turn", ["가", "가", "나", "다", "라"], a5), rep("A", "front", ["가", "가"], a2)]);
+  assert.deepEqual(metrics.headlineSame, { pairs: 1, turn: 100, front: 100 });
+  assert.deepEqual([modes.turn.tried, modes.turn.failed, modes.turn.stopped, modes.turn.stoppedSeconds], [8, 0, 3, 12], "멈춘 세 번이 tried의 차이를 설명한다");
+});
+
 test("참가자 기호: 영문·숫자 1~4글자만 받고 자르지 않는다(TEAM1과 TEAM2가 같은 기호가 되지 않게)", () => {
   assert.deepEqual(checkWho("a"), { ok: true, value: "A" });
   assert.deepEqual(checkWho(" b2 "), { ok: true, value: "B2" });

@@ -22,7 +22,7 @@ export function runOf({ outcome, measurement }, reading, utterance) {
 
 const pairs = (n) => (n * (n - 1)) / 2;
 /** 두 번씩 짝지었을 때 같은 짝의 몫(%). 한 번뿐이면 null. */
-function sameRate(keys) {
+export function sameRate(keys) {
   if (keys.length < 2) return null;
   let same = 0;
   for (let i = 0; i < keys.length; i += 1) for (let j = i + 1; j < keys.length; j += 1) if (keys[i] === keys[j]) same += 1;
