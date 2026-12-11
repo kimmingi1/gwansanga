@@ -525,6 +525,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const ownT = summarize([]); ownT.spread = { mean: 0.1, byPart: { constructor: 0.1 }, zs: { constructor: [0, 1] } };
   const own = compare([rowOf({ study: "T", who: "OW", summary: ownT }), rowOf({ study: "T", who: "OW", mode: "front", summary: { ...summarize([]), spread: { mean: 0.1, byPart: {}, zs: {} } } })]);
   assert.deepEqual(own.parts, []);
+  // 두 방식 모두에 constructor라는 부위가 있어도 멈추지 않고 그 부위로 센다
+  const ctor = () => ({ ...summarize([]), spread: { mean: 0.1, byPart: { constructor: 0.1 }, zs: { constructor: [0, 1] } } });
+  const both = compare([rowOf({ study: "T", who: "OC", summary: ctor() }), rowOf({ study: "T", who: "OC", mode: "front", summary: ctor() })]);
+  assert.deepEqual(both.parts.map((x) => [x.id, x.people]), [["constructor", 1]]);
   // 판정이 한 번뿐인 부위는 반전 비교에서 빼고, 판정값은 high, low, middle만
   const fl = (dirs) => ({ ...summarize([]), flips: { measured: Object.keys(dirs), opposite: [], dirs } });
   const one = compare([rowOf({ study: "T", who: "F1", summary: fl({ eye: ["high"] }) }), rowOf({ study: "T", who: "F1", mode: "front", summary: fl({ eye: ["high", "low"] }) })]);

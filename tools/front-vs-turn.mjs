@@ -320,7 +320,7 @@ export function compare(rows) {
   // 부위마다 두 방식의 측정 횟수 중 적은 쪽(앞에서부터)으로 맞춰 표준편차를 다시 낸다(뒤 촬영에서만 튄 값이 그 방식에만 들지 않게).
   // 차례대로의 z(spread.zs)가 없는 옛 결과는 부위별 측정 횟수를 알 수 없으므로 흔들림 비교에서 뺀다
   const partSpreads = (p) => {
-    const out = {};
+    const out = Object.create(null); // 파일에서 읽은 부위 이름을 그냥 키로(constructor, __proto__ 같은 이름이 상속 속성과 섞이지 않게, #36 리뷰)
     const tz = p.turn.spreadZs, fz = p.front.spreadZs;
     if (tz && fz) {
       for (const id of Object.keys(tz)) {
@@ -405,7 +405,7 @@ export function compare(rows) {
     opposite,
   };
   // 부위별: 참가자마다 두 방식 모두에 값이 있는 부위만 모은다(한 사람의 정면 값과 다른 사람의 돌리기 값을 견주지 않게)
-  const byPart = {};
+  const byPart = Object.create(null); // 위와 같은 까닭
   for (const p of pairs) {
     for (const [id, { turn: t, front: f }] of Object.entries(spreads.get(p))) {
       (byPart[id] ??= { turn: [], front: [] }).turn.push(t);
