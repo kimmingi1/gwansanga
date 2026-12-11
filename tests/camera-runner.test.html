@@ -254,7 +254,7 @@ $("repeat").onclick = async () => {
       runs.push({ ...runOf(finished, reading, one.answer(reading, "character")), poseZones: zones.result() });
       report = { when: new Date().toISOString().slice(0, 10), who: who(), mode: mode(), attempts: attemptSummary(attempts), summary: summarize(runs), pose: poseSummary(runs.map((r) => r.poseZones)), runs: runs.map(({ parts, ...rest }) => rest) };
       $("summary").textContent = JSON.stringify(report.summary, null, 2);
-      $("copy").disabled = false; // 중간에 멈춰도 그때까지 찍은 것을 복사할 수 있게
+      // 복사는 연속 촬영이 끝난 뒤(finally)에만 켠다: 도중에 복사하면 뒤의 실패와 다시 찍기가 빠진다(#36 리뷰). 멈춤을 누르면 그때까지 것을 복사할 수 있다
     }
   } catch (error) {
     failure = `오류: ${error.name} ${error.message}`;

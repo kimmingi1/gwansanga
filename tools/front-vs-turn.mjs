@@ -96,18 +96,24 @@ export function compare(rows) {
   };
   const field = (key) => (p, mode) => p[mode][key];
   // 틀리게 말한 부위(같은 부위가 high와 low로 갈림): 참가자마다 두 방식 모두에서 두 번 넘게 판정한 공통 부위만 센다.
-  // 근거로 나온 부위만 보면 한 방식에서만 근거로 나온 부위의 반전이 그 방식에만 잡히므로. 판정 기록(flips)이 없는 옛 결과는 뺀다
-  const repeated = pairs.filter((p) => p.turn.flips && p.front.flips);
-  const opposite = { pairs: 0, commonParts: 0, turn: 0, front: 0, parts: { turn: [], front: [] } };
+  // 근거로 나온 부위만 보면 한 방식에서만 근거로 나온 부위의 반전이 그 방식에만 잡히므로. 판정 기록(flips.dirs)이 없는 옛 결과는 뺀다.
+  // 판정을 많이 한 쪽이 반전을 볼 기회가 더 많으므로, 부위마다 두 방식의 판정 횟수 중 적은 쪽(앞에서부터)으로 맞춘다
+  const repeated = pairs.filter((p) => p.turn.flips?.dirs && p.front.flips?.dirs);
+  const flipped = (dirs) => dirs.includes("high") && dirs.includes("low");
+  const opposite = { pairs: 0, commonParts: 0, judgements: 0, turn: 0, front: 0, parts: { turn: [], front: [] } };
   for (const p of repeated) {
     const common = p.turn.flips.measured.filter((id) => p.front.flips.measured.includes(id));
     if (!common.length) continue; // 공통으로 잰 부위가 없으면 견줄 것이 없다
     opposite.pairs += 1;
     opposite.commonParts += common.length;
-    for (const mode of ["turn", "front"]) {
-      const flipped = p[mode].flips.opposite.filter((id) => common.includes(id));
-      opposite[mode] += flipped.length;
-      opposite.parts[mode].push(...flipped);
+    for (const id of common) {
+      const n = Math.min(p.turn.flips.dirs[id].length, p.front.flips.dirs[id].length);
+      opposite.judgements += n;
+      for (const mode of ["turn", "front"]) {
+        if (!flipped(p[mode].flips.dirs[id].slice(0, n))) continue;
+        opposite[mode] += 1;
+        opposite.parts[mode].push(id);
+      }
     }
   }
   const metrics = {

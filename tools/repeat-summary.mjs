@@ -61,13 +61,15 @@ export function flipsOf(runs) {
   const ids = [...new Set(runs.flatMap((r) => Object.keys(r.parts ?? {})))].sort();
   const measured = [];
   const opposite = [];
+  const dirs = {}; // 부위마다 찍은 차례대로의 판정. 방식끼리 같은 횟수로 맞춰 견줄 때 쓴다
   for (const id of ids) {
-    const dirs = runs.map((r) => r.parts?.[id]?.dir).filter(Boolean);
-    if (dirs.length < 2) continue;
+    const seen = runs.map((r) => r.parts?.[id]?.dir).filter(Boolean);
+    if (seen.length < 2) continue;
     measured.push(id);
-    if (dirs.includes("high") && dirs.includes("low")) opposite.push(id);
+    dirs[id] = seen;
+    if (seen.includes("high") && seen.includes("low")) opposite.push(id);
   }
-  return { measured, opposite };
+  return { measured, opposite, dirs };
 }
 
 /**

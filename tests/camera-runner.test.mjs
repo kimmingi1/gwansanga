@@ -353,7 +353,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // A: 눈은 두 방식 모두 뒤집힘(근거로 나왔든 아니든 같게 센다), 턱은 돌리기에서만 잼(공통 아님)
   const aTurn = summarize([run({ eyeSize: "high", jawCheek: "high" }), run({ eyeSize: "low", jawCheek: "low" })]);
   const aFront = summarize([run({ eyeSize: "low" }), run({ eyeSize: "high" })]);
-  assert.deepEqual(aTurn.flips, { measured: ["eyeSize", "jawCheek"], opposite: ["eyeSize", "jawCheek"] });
+  assert.deepEqual(aTurn.flips, { measured: ["eyeSize", "jawCheek"], opposite: ["eyeSize", "jawCheek"], dirs: { eyeSize: ["high", "low"], jawCheek: ["high", "low"] } });
   // B: 정면만을 한 번도 끝내지 못함(판정 기록 없음)
   const bTurn = summarize([run({ noseWidth: "high" }), run({ noseWidth: "low" })]);
   const bFront = summarize([]);
@@ -361,7 +361,12 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
     rowOf({ who: "A", summary: aTurn }), rowOf({ who: "A", mode: "front", summary: aFront }),
     rowOf({ who: "B", summary: bTurn }), rowOf({ who: "B", mode: "front", summary: bFront }),
   ]);
-  assert.deepEqual(metrics.opposite, { pairs: 1, commonParts: 1, turn: 1, front: 1, parts: { turn: ["eyeSize"], front: ["eyeSize"] } });
+  assert.deepEqual(metrics.opposite, { pairs: 1, commonParts: 1, judgements: 2, turn: 1, front: 1, parts: { turn: ["eyeSize"], front: ["eyeSize"] } });
+  // 판정 횟수를 맞춘다: 돌리기는 5번째에서야 low가 나왔고 정면만은 2번만 잼 → 앞 2번끼리 견주면 둘 다 반전 없음
+  const cTurn = summarize(["high", "high", "high", "high", "low"].map((d) => run({ eyeSize: d })));
+  const cFront = summarize(["high", "high"].map((d) => run({ eyeSize: d })));
+  const c = compare([rowOf({ who: "C", summary: cTurn }), rowOf({ who: "C", mode: "front", summary: cFront })]).metrics.opposite;
+  assert.deepEqual([c.judgements, c.turn, c.front], [2, 0, 0]);
   const tries = attemptSummary([{ outcome: "done", seconds: 8 }, { outcome: "error", reason: "error:TypeError", seconds: 3 }, { outcome: "stopped", seconds: 1 }]);
   assert.deepEqual(tries, { tried: 3, done: 1, failed: 1, reasons: { "error:TypeError": 1 }, totalSeconds: 12, secondsPerDone: 12 });
 });
