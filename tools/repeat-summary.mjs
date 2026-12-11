@@ -13,7 +13,8 @@ export function runOf({ outcome, measurement }, reading, utterance) {
     quality: Math.round(measurement.quality.score * 100) / 100,
     stability: Math.round(measurement.quality.stability * 100) / 100,
     seconds: Math.round(measurement.durationMs / 100) / 10,
-    headline: reading.headline,
+    headline: reading.headline, // 풀이 요약(Reading.headline). 관상가가 처음 말하는 문장과는 다를 수 있다
+    firstLine: utterance.lines?.[0]?.text ?? null, // 관상가가 실제로 처음 말하는 문장(Utterance.lines[0].text). 첫 문장 일치율은 이것으로(#36 리뷰)
     evidence: [...utterance.evidence].sort(),
     names: Object.fromEntries(utterance.evidence.map((id) => [id, reading.parts.find((x) => x.id === id)?.name ?? id])),
     parts: Object.fromEntries(reading.parts.map((x) => [x.id, { dir: x.dir, z: Math.round(x.z * 100) / 100 }])),
@@ -83,6 +84,7 @@ export function flipsOf(runs) {
 /**
  * 여러 번 찍은 것의 요약.
  *  headline / evidence   가장 흔한 것과 그 횟수, 두 번씩 짝지었을 때 같은 몫(%)
+ *  firstLine             관상가의 첫 문장도 같게. 그것이 없는 촬영이 섞이면(옛 기록) null
  *  parts                 한 번이라도 근거로 나온 부위마다: 근거로 나온 횟수(named), 매번의 판정(high, low,
  *                        middle; 근거로 안 나온 때도)과 z. opposite: 같은 부위가 high와 low로 갈렸는가(판정 반전. 어느 쪽이 맞는지는 모른다)
  */
@@ -100,6 +102,7 @@ export function summarize(runs) {
     runs: runs.length,
     headline: { ...mostOf(headlines), sameRate: sameRate(headlines) },
     evidence: { ...mostOf(evidences), sameRate: sameRate(evidences) },
+    firstLine: runs.every((r) => typeof r.firstLine === "string") ? { ...mostOf(runs.map((r) => r.firstLine)), sameRate: sameRate(runs.map((r) => r.firstLine)) } : null,
     opposite: parts.filter((p) => p.opposite).map((p) => p.id),
     meanQuality: runs.length ? Math.round((100 * runs.reduce((a, r) => a + r.quality, 0)) / runs.length) / 100 : null,
     meanSeconds: runs.length ? Math.round((10 * runs.reduce((a, r) => a + r.seconds, 0)) / runs.length) / 10 : null,
@@ -121,16 +124,20 @@ export function attemptSummary(list) {
   const connectFailed = ended.filter(notStarted);
   const failed = ended.filter((a) => !notStarted(a));
   const done = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut");
-  // stoppedAfterStart: 재생이 시작된 뒤 멈춘 것(찍다가 포기). 재생 전 멈춤과 나눈다. started 기록이 없는 시도가 있으면 null
+  // stoppedAfterStart: 재생이 시작된 뒤 멈춘 것(찍다가 포기). stoppedUnknown: started 기록이 없어 재생 여부를 모르는 멈춤(시도마다 따로 센다)
   // 멈춤(stopped)은 언제 눌렀느냐에 달려 촬영 방식의 속도가 아니므로 시간에서 빼고 따로 센다(#36 리뷰)
   const stopped = list.filter((a) => a.outcome === "stopped");
+  // 측정은 됐지만 풀이를 만들다 오류(read-error): 엔진 문제라 끝남에도 방식의 실패에도 넣지 않고 따로 센다
+  const readErrors = list.filter((a) => a.outcome === "read-error");
+  const readFailed = readErrors.length;
   const sum = (xs) => xs.reduce((a, x) => a + x.seconds, 0);
   // 실패 뒤 다시 찍기까지 기다린 시간(retryWait)은 실패의 비용이므로 실제 소요 시간에 더하고 따로도 낸다
   // 방식의 실패(failed) 뒤의 대기만 더한다. 연결·시작 실패 뒤의 대기는 카메라 문제라 그 방식의 비용이 아니다
   const retryWait = failed.reduce((a, x) => a + (x.retryWait ?? 0), 0);
   const total = sum(done) + sum(failed) + retryWait;
-  const reasons = {};
-  for (const a of failed) reasons[a.reason ?? "?"] = (reasons[a.reason ?? "?"] ?? 0) + 1;
+  // 이유 이름이 constructor 같아도 상속 속성을 읽지 않게 프로토타입 없는 객체에 센다
+  const countBy = (list) => { const acc = Object.create(null); for (const a of list) acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return Object.fromEntries(Object.entries(acc)); };
+  const reasons = countBy(failed);
   const r1 = (x) => Math.round(x * 10) / 10;
   // 끝난 것의 종류(종료 유형): done(실행기가 다 모았다고 끝냄), time(시간 제한), cut(끊음). 풀이는 셋 다 만든다.
   // done은 방향 대기 한도로도 되므로 구역 목표 달성은 아래 filled로 따로 센다
@@ -138,7 +145,10 @@ export function attemptSummary(list) {
   for (const a of done) endings[a.outcome] += 1;
   // 목표 달성: 끝난 것 가운데 구역마다 목표 장면 수를 다 채운 것(filled). 기록이 없는 시도가 있으면 null
   const filled = done.every((a) => typeof a.filled === "boolean") ? done.filter((a) => a.filled).length : null;
-  return { tried: list.length, done: done.length, endings, filled, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: connectFailed.reduce((acc, a) => { acc[a.reason ?? "?"] = (acc[a.reason ?? "?"] ?? 0) + 1; return acc; }, {}), stopped: stopped.length, stoppedAfterStart: stopped.some((x) => typeof x.started !== "boolean") ? null : stopped.filter((x) => x.started).length, stoppedSeconds: r1(sum(stopped)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
+  // 시작한 촬영 기준: 측정까지 간 시도(끝남과 풀이 오류) 가운데 구역 목표를 채운 수. 풀이 성공과는 별개(#36 리뷰)
+  const measured = list.filter((a) => a.outcome === "done" || a.outcome === "time" || a.outcome === "cut" || a.outcome === "read-error");
+  const filledStarted = measured.every((a) => typeof a.filled === "boolean") ? measured.filter((a) => a.filled).length : null;
+  return { tried: list.length, done: done.length, endings, filled, filledStarted, failed: failed.length, reasons, connectFailed: connectFailed.length, connectFailedReasons: countBy(connectFailed), readFailed, stopped: stopped.length, stoppedAfterStart: stopped.filter((x) => x.started === true).length, stoppedUnknown: stopped.filter((x) => typeof x.started !== "boolean").length, stoppedSeconds: r1(sum(stopped)), stoppedAfterStartSeconds: r1(sum(stopped.filter((x) => x.started === true))), readFailedSeconds: r1(sum(readErrors)), connectWaitSeconds: r1(list.reduce((a, x) => a + (x.connectWait ?? 0), 0)), retryWaitSeconds: r1(retryWait), totalSeconds: r1(total), secondsPerDone: done.length ? r1(total / done.length) : null };
 }
 
 /** 참가자 기호(이슈 #35): 영문자나 숫자 1~4글자. 비우면 null(짝짓지 않음). 형식이 틀리면 자르지 않고 ok: false. */
