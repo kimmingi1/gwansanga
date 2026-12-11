@@ -483,7 +483,7 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const bad = readRows(["flip"], () => JSON.stringify({ study: "T", who: "A", summary: { flips: { dirs: {} } } }));
   assert.deepEqual([bad.rows.length, bad.unreadable.map((u) => u.file)], [0, ["flip"]]);
   // 숫자 필드가 글자나 음수면 뺀다
-  const num = readRows(["str", "neg", "ok"], (f) => JSON.stringify({ study: "T", who: f, attempts: { tried: 1, done: f === "str" ? "5" : 1, failed: f === "neg" ? -1 : 0 }, summary: {} }));
+  const num = readRows(["str", "neg", "ok"], (f) => JSON.stringify({ study: "T", who: f, attempts: { tried: 1, done: f === "str" ? "5" : 1, failed: f === "neg" ? -1 : 0, stopped: 0, totalSeconds: 5, reasons: {} }, summary: {} }));
   assert.deepEqual([num.rows.map((r) => r.file), num.unreadable.map((u) => u.file)], [["ok"], ["str", "neg"]]);
   // 찍다가 포기까지 넣은 시간: 정면은 재생 뒤 8초 만에 멈춤, 고개 돌리기는 5번 끝남(연결 뒤 기준)
   const cw = (list) => list.map((a) => ({ ...a, connectWait: 0 }));
@@ -502,6 +502,9 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   // 짝 상대가 있어야 드러나는 모양도 파일마다 검사한다
   const zs = readRows(["zsnull", "flipbad", "runsbad"], (f) => JSON.stringify({ study: "T", who: "A", summary: f === "zsnull" ? { spread: { zs: { eye: null } } } : f === "flipbad" ? { flips: { measured: ["eye"], dirs: { eye: null } } } : {}, runs: f === "runsbad" ? [null] : [] }));
   assert.deepEqual(zs.unreadable.map((u) => u.file), ["zsnull", "flipbad", "runsbad"]);
+  // 시도 집계의 바탕 값이 빠진 파일은 뺀다
+  const miss = readRows(["nototal", "full"], (f) => JSON.stringify({ study: "T", who: "A", attempts: f === "nototal" ? { tried: 1, done: 1, failed: 0, stopped: 0, reasons: {} } : attemptSummary([{ outcome: "done", seconds: 5 }]), summary: {} }));
+  assert.deepEqual([miss.rows.map((r) => r.file), miss.unreadable.map((u) => u.file)], [["full"], ["nototal"]]);
   // 풀이 오류가 난 시도의 시간도 포기까지 넣은 시간에 든다
   const tr = cw([{ outcome: "read-error", reason: "read:TypeError", seconds: 20, connected: true, started: true }]);
   const atr = compare([rowOf({ study: "T", who: "AR", attempts: attemptSummary(t5), tries: t5, summary: summarize([]) }), rowOf({ study: "T", who: "AR", mode: "front", attempts: attemptSummary(tr), tries: tr, summary: summarize([]) })]);

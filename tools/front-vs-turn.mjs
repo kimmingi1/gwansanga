@@ -117,6 +117,12 @@ function checkNumbers(report) {
   const bad = (v) => v != null && !(typeof v === "number" && Number.isFinite(v) && v >= 0);
   const check = (obj, keys, where) => { for (const k of keys) if (obj && bad(obj[k])) throw new Error(`${where}.${k}가 0 이상의 숫자가 아님`); };
   check(report.attempts, ATTEMPT_NUMBERS, "attempts");
+  // 시도 집계가 있으면 비교의 바탕이 되는 값은 꼭 있어야 한다: 빠진 값이 0건·0초로 더해지지 않게(#36 리뷰)
+  if (report.attempts != null) {
+    if (typeof report.attempts !== "object" || Array.isArray(report.attempts)) throw new Error("attempts가 객체가 아님");
+    for (const k of ["tried", "done", "failed", "stopped", "totalSeconds"]) if (report.attempts[k] == null) throw new Error(`attempts.${k}가 없음`);
+    if (!report.attempts.reasons || typeof report.attempts.reasons !== "object") throw new Error("attempts.reasons가 없음");
+  }
   for (const part of ["endings", "reasons"]) for (const [k, v] of Object.entries(report.attempts?.[part] ?? {})) if (bad(v)) throw new Error(`attempts.${part}.${k}가 0 이상의 숫자가 아님`);
   check(report.summary, SUMMARY_NUMBERS, "summary");
   // 일치율은 실제로 읽는 summary.headline.sameRate, summary.evidence.sameRate를 0~100으로
