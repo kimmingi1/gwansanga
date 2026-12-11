@@ -129,7 +129,7 @@ function checkNumbers(report) {
   const at = report.attempts;
   if (at != null && typeof at === "object") {
     for (const k of COUNT_FIELDS) if (at[k] != null && !Number.isInteger(at[k])) throw new Error(`attempts.${k}가 정수가 아님`);
-    for (const part of ["endings", "reasons", "connectFailedReasons"]) for (const [k, v] of Object.entries(at[part] ?? {})) if (!Number.isInteger(v)) throw new Error(`attempts.${part}.${k}가 정수가 아님`);
+    for (const part of ["endings", "reasons", "connectFailedReasons"]) for (const [k, v] of Object.entries(at[part] ?? {})) if (!Number.isInteger(v) || v < 0) throw new Error(`attempts.${part}.${k}가 0 이상의 정수가 아님`);
     const n = (k) => at[k] ?? 0;
     const total = (o) => Object.values(o ?? {}).reduce((a, v) => a + v, 0);
     const rules = [
@@ -170,6 +170,8 @@ function checkNumbers(report) {
   const flips = report.summary?.flips;
   if (flips != null) {
     if (!Array.isArray(flips.measured) || !flips.measured.every((id) => typeof id === "string")) throw new Error("summary.flips.measured가 부위 목록이 아님");
+    // 같은 부위가 두 번 들면 공통 부위와 반전이 두 번 세어진다(#36 리뷰)
+    if (new Set(flips.measured).size !== flips.measured.length) throw new Error("summary.flips.measured에 같은 부위가 두 번 있음");
     if (!isObj(flips.dirs) || !Object.values(flips.dirs).every((d) => Array.isArray(d) && d.every((x) => DIRS.includes(x)))) throw new Error("summary.flips.dirs가 부위별 판정(high, low, middle) 목록이 아님");
   }
   if (report.runs != null && (!Array.isArray(report.runs) || !report.runs.every(isObj))) throw new Error("runs가 촬영 목록이 아님");

@@ -539,6 +539,10 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   const ok1 = attemptSummary([{ outcome: "done", filled: true, seconds: 5 }]);
   const sym = readRows(["colon", "lower", "over", "frac", "good"], (f) => JSON.stringify({ study: f === "colon" ? "A:B" : "T", who: f === "lower" ? "a" : "A", attempts: f === "over" ? { ...ok1, filled: 2 } : f === "frac" ? { ...ok1, done: 0.5 } : ok1, summary: {} }));
   assert.deepEqual([sym.rows.map((r) => r.file), sym.unreadable.map((u) => u.file)], [["good"], ["colon", "lower", "over", "frac"]]);
+  // 부위 중복과 음수 이유 건수(합은 맞춤)도 뺀다
+  const cf = attemptSummary([{ outcome: "failed", reason: "denied", connected: false, seconds: 1 }, { outcome: "done", seconds: 1 }]);
+  const dup = readRows(["dup", "negr"], (f) => JSON.stringify({ study: "T", who: "A", attempts: f === "negr" ? { ...cf, connectFailedReasons: { denied: 2, other: -1 } } : cf, summary: f === "dup" ? fl({ eye: ["high", "low"] }) : {} }).replace("\"measured\":[\"eye\"]", "\"measured\":[\"eye\",\"eye\"]"));
+  assert.deepEqual(dup.unreadable.map((u) => u.file), ["dup", "negr"]);
   // connectWait가 숫자가 아니면 연결 뒤 기준으로 보지 않는다
   assert.equal(rowOf({ tries: [{ outcome: "done", seconds: 5, connectWait: null }], summary: {} }).timeFrom, "attemptStart");
   // 시간 기준: 카메라 연결 뒤부터 잰 결과(connectWait 있음)끼리만 실패 포함 시간을 견준다
