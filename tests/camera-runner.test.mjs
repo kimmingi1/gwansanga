@@ -571,6 +571,12 @@ test("front-vs-turn: 판정 반전은 참가자마다 두 방식 모두에서 �
   assert.deepEqual(Object.keys(ordA.reasons), ["dark", "blur"]);
   const ko = readRows(["sorted"], () => JSON.stringify({ study: "T", who: "A", attempts: sorted, tries: ord, summary: {} }));
   assert.equal(ko.unreadable.length, 0);
+  // 첫 문장 일치율은 firstLine으로: 요약(headline)이 같아도 말한 첫 문장이 다르면 다르게 센다. firstLine이 없는 옛 결과는 빠진다
+  const fr3 = (lines) => lines.map((l) => ({ headline: "같은 요약", firstLine: l, evidence: [] }));
+  const rowR = (who, mode, runs) => rowOf({ study: "T", who, mode, runs, summary: summarize(runs.map((r) => ({ ...r, quality: 0, stability: 0, seconds: 1, names: {}, parts: {} }))) });
+  const fl3 = compare([rowR("L", "turn", fr3(["가", "나"])), rowR("L", "front", fr3(["가", "가"])), rowR("M", "turn", [{ headline: "a", evidence: [] }, { headline: "a", evidence: [] }]), rowR("M", "front", [{ headline: "a", evidence: [] }, { headline: "a", evidence: [] }])]);
+  assert.deepEqual([fl3.metrics.firstLineSame.pairs, fl3.metrics.firstLineSame.turn, fl3.metrics.firstLineSame.front], [1, 0, 100]);
+  assert.equal(fl3.metrics.headlineSame.pairs, 2);
   // 시도 목록과 집계가 어긋나거나 모르는 종류가 있으면 뺀다
   const two = [{ outcome: "done", seconds: 4, connectWait: 0 }, { outcome: "done", seconds: 6, connectWait: 0 }];
   const tr2 = readRows(["drop", "odd", "same"], (f) => JSON.stringify({ study: "T", who: "A", attempts: attemptSummary(two), tries: f === "drop" ? two.slice(0, 1) : f === "odd" ? [two[0], { ...two[1], outcome: "ok" }] : two, summary: {} }));
@@ -668,6 +674,9 @@ test("연속 촬영: 같은 얼굴을 여러 번 찍으면 첫 문장과 근거�
   assert.equal(s.headline.times, 3);
   assert.equal(s.headline.sameRate, 100);
   assert.equal(s.evidence.sameRate, 100);
+  // 관상가가 실제로 처음 말한 문장(Utterance.lines[0].text)도 남기고 같게 센다
+  assert.equal(typeof runs[0].firstLine, "string");
+  assert.equal(s.firstLine.sameRate, 100);
   assert.deepEqual(s.opposite, []);
   assert.equal(runs[0].outcome, "done");
   assert.ok(!JSON.stringify(runs).includes("data:image"), "사진은 담지 않는다");

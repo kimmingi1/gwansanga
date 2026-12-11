@@ -47,6 +47,9 @@ export function rowOf(report, file = "") {
     evidenceSame: s.evidence?.sameRate ?? null,
     // 끝난 촬영마다의 첫 문장과 근거(찍은 차례대로). 두 방식의 일치율을 같은 횟수로 맞춰 다시 낼 때 쓴다
     headlines: Array.isArray(report.runs) ? report.runs.map((r) => r.headline) : null,
+    // 관상가가 실제로 처음 말한 문장. 촬영마다 있어야 쓴다(없는 옛 결과는 첫 문장 일치율에서 빠진다)
+    firstLines: Array.isArray(report.runs) && report.runs.every((r) => typeof r?.firstLine === "string") ? report.runs.map((r) => r.firstLine) : null,
+    firstLineSame: s.firstLine?.sameRate ?? null,
     evidences: Array.isArray(report.runs) ? report.runs.map((r) => (r.evidence ?? []).join(",")) : null,
     spreadByPart: s.spread?.byPart ?? {},
     spreadZs: s.spread?.zs ?? null, // 부위마다 차례대로의 z(옛 결과에는 없다)
@@ -164,7 +167,7 @@ function checkNumbers(report) {
   for (const part of ["endings", "reasons"]) for (const [k, v] of Object.entries(report.attempts?.[part] ?? {})) if (bad(v)) throw new Error(`attempts.${part}.${k}가 0 이상의 숫자가 아님`);
   check(report.summary, SUMMARY_NUMBERS, "summary");
   // 일치율은 실제로 읽는 summary.headline.sameRate, summary.evidence.sameRate를 0~100으로
-  for (const k of ["headline", "evidence"]) { const v = report.summary?.[k]?.sameRate; if (v != null && !(typeof v === "number" && v >= 0 && v <= 100)) throw new Error(`summary.${k}.sameRate가 0~100이 아님`); }
+  for (const k of ["headline", "evidence", "firstLine"]) { const v = report.summary?.[k]?.sameRate; if (v != null && !(typeof v === "number" && v >= 0 && v <= 100)) throw new Error(`summary.${k}.sameRate가 0~100이 아님`); }
   if (report.tries != null && !Array.isArray(report.tries)) throw new Error("tries가 목록이 아님");
   // 다른 파일과 짝지어 견줄 때 쓰는 모양: 짝 상대에 따라서만 드러나므로 파일 하나만 돌려 봐서는 못 잡는다(#36 리뷰)
   const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
@@ -202,6 +205,7 @@ function checkNumbers(report) {
   // 촬영마다 첫 문장(글자)과 근거 부위(글자 목록)가 있어야 일치율을 낸다: 빠지면 undefined끼리 같다고 셈해 일치율이 부풀므로(#36 리뷰)
   (report.runs ?? []).forEach((r, i) => {
     if (typeof r.headline !== "string") throw new Error(`runs[${i}].headline이 글자가 아님`);
+    if (r.firstLine != null && typeof r.firstLine !== "string") throw new Error(`runs[${i}].firstLine이 글자가 아님`);
     if (!Array.isArray(r.evidence) || !r.evidence.every((e) => typeof e === "string")) throw new Error(`runs[${i}].evidence가 글자 목록이 아님`);
   });
   (report.tries ?? []).forEach((t, i) => check(t, TRY_NUMBERS, `tries[${i}]`));
@@ -394,6 +398,9 @@ export function compare(rows) {
     }
   }
   const metrics = {
+    // 첫 문장 일치율: 관상가가 실제로 처음 말한 문장(firstLine)으로. 그 기록이 없는 옛 결과는 빠진다(#36 리뷰)
+    firstLineSame: metric(same("firstLines", "firstLineSame"), 1),
+    // 풀이 요약(Reading.headline) 일치율. 말하는 첫 문장과는 다를 수 있다
     headlineSame: metric(same("headlines", "headlineSame"), 1),
     evidenceSame: metric(same("evidences", "evidenceSame"), 1),
     spread: metric((p, mode) => shared.get(p)[mode], 2),

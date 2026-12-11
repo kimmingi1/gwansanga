@@ -13,7 +13,8 @@ export function runOf({ outcome, measurement }, reading, utterance) {
     quality: Math.round(measurement.quality.score * 100) / 100,
     stability: Math.round(measurement.quality.stability * 100) / 100,
     seconds: Math.round(measurement.durationMs / 100) / 10,
-    headline: reading.headline,
+    headline: reading.headline, // 풀이 요약(Reading.headline). 관상가가 처음 말하는 문장과는 다를 수 있다
+    firstLine: utterance.lines?.[0]?.text ?? null, // 관상가가 실제로 처음 말하는 문장(Utterance.lines[0].text). 첫 문장 일치율은 이것으로(#36 리뷰)
     evidence: [...utterance.evidence].sort(),
     names: Object.fromEntries(utterance.evidence.map((id) => [id, reading.parts.find((x) => x.id === id)?.name ?? id])),
     parts: Object.fromEntries(reading.parts.map((x) => [x.id, { dir: x.dir, z: Math.round(x.z * 100) / 100 }])),
@@ -83,6 +84,7 @@ export function flipsOf(runs) {
 /**
  * 여러 번 찍은 것의 요약.
  *  headline / evidence   가장 흔한 것과 그 횟수, 두 번씩 짝지었을 때 같은 몫(%)
+ *  firstLine             관상가의 첫 문장도 같게. 그것이 없는 촬영이 섞이면(옛 기록) null
  *  parts                 한 번이라도 근거로 나온 부위마다: 근거로 나온 횟수(named), 매번의 판정(high, low,
  *                        middle; 근거로 안 나온 때도)과 z. opposite: 같은 부위가 high와 low로 갈렸는가(판정 반전. 어느 쪽이 맞는지는 모른다)
  */
@@ -100,6 +102,7 @@ export function summarize(runs) {
     runs: runs.length,
     headline: { ...mostOf(headlines), sameRate: sameRate(headlines) },
     evidence: { ...mostOf(evidences), sameRate: sameRate(evidences) },
+    firstLine: runs.every((r) => typeof r.firstLine === "string") ? { ...mostOf(runs.map((r) => r.firstLine)), sameRate: sameRate(runs.map((r) => r.firstLine)) } : null,
     opposite: parts.filter((p) => p.opposite).map((p) => p.id),
     meanQuality: runs.length ? Math.round((100 * runs.reduce((a, r) => a + r.quality, 0)) / runs.length) / 100 : null,
     meanSeconds: runs.length ? Math.round((10 * runs.reduce((a, r) => a + r.seconds, 0)) / runs.length) / 10 : null,
