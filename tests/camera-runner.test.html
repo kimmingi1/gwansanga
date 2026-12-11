@@ -224,8 +224,9 @@ $("repeat").onclick = async () => {
       retry = null;
       if (!repeating) { settle(); break; } // 기다리는 중에 멈춤을 눌렀다
       $("between").textContent = `${i + 1} / ${times}번째 촬영 중`;
-      const one = createEngine({ content: await loadPartsContent(), random: seeded(1) });
-      settle();
+      // 준비(콘텐츠 불러오기, 엔진 만들기)에서 오류가 나도 이미 기다린 시간은 남긴다(#36 리뷰)
+      let one;
+      try { one = createEngine({ content: await loadPartsContent(), random: seeded(1) }); } finally { settle(); }
       if (!repeating) break;
       voice = troubleVoice();
       // 이 실행의 스트림이 video에 붙으면(onStream: 권한을 허용함) 권한 안내를 거두고 얼굴 대기 타이머를 건다.
