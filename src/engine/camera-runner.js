@@ -233,6 +233,9 @@ export function runCamera({
       stream = opened;
       video.srcObject = stream;
       onStream();
+      // onStream 안에서 stop()이나 cut()을 불렀으면 재생을 기다리지 않고 끝낸다(아직 wake가 없어 깨울 수 없으므로)
+      if (stopped) return end("stopped");
+      if (cutting) return end("cut");
       const playing = Promise.resolve(video.play?.());
       await Promise.race([playing, woken()]);
       wake = null;

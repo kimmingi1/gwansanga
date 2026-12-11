@@ -287,6 +287,11 @@ test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 �
   let streamed = 0;
   await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), options: { ...STRICT, ...FRONT_ONLY }, onStream: () => { streamed += 1; }, ...quick }).finished;
   assert.equal(streamed, 1);
+  // onStream에서 멈추면 재생이 끝나지 않아도 finished가 끝난다
+  const stuck = { ...fakeVideo(), play: () => new Promise(() => {}) };
+  let run;
+  run = runCamera({ engine: createEngine({ content }), video: stuck, reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onStream: () => run.stop(), ...quick });
+  assert.equal((await run.finished).outcome, "stopped");
   // 같은 정면 얼굴은 고개 돌리기 방식과 같은 풀이가 나온다(표준 얼굴은 보정 오차가 없다)
   const turned = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(Array.from({ length: 600 }, (_, i) => face([0, 0, 0, 14, 14, -14, -14][i % 7]))), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
   assert.equal(engine.read(measurement).headline, engine.read(turned.measurement).headline);
