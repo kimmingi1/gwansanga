@@ -21,6 +21,12 @@ Google의 MediaPipe Tasks Vision 라이브러리와 모델을 고치지 않고 �
 
 Copyright Google LLC. 라이브러리 버전은 파일 안에 적혀 있지 않다(옛 저장소에서 그대로 가져옴). 모델 라이선스는 위 모델 카드 페이지의 표기로 확인했고, Google이 낸 모델 카드 PDF 원문은 열어 보지 못했다.
 
+## 관상가 그림과 목소리 (`public/assets/`)
+
+- `spirit-portrait.png`: 푸른 빛의 신령 초상. 2026-12-12 Figma의 그림 생성 기능으로 만들었다(사람이 허락). 실제 인물이 아니다.
+- `voice-spirit/`, `voice/`: ElevenLabs로 만든 목소리. 신령 목소리는 무료 요금제의 보이스 디자인으로 만들어 출처를 적어야 하고 상업적으로 쓸 수 없다. 화면에도 출처를 적는다.
+- `fortune-teller-*`, `analysis-title.png`: 할머니 관상가 그림과 영상, 분석 화면 제목 그림. Codex 작업 폴더에서 가져왔고 무엇으로 만들었는지는 적혀 있지 않다(Codex가 채운다).
+
 ## 글꼴 (`public/fonts/`)
 
 IBM Plex Sans KR, IBM Plex Mono, Noto Serif KR. SIL Open Font License 1.1. 라이선스 파일이 같은 폴더에 있다(`LICENSE-IBMPlex-OFL.txt`, `LICENSE-NotoSerifKR-OFL.txt`).

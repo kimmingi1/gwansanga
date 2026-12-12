@@ -21,101 +21,459 @@
   video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; }
   .controls[hidden] { display: none; }
+  body.visitor .stage { width: min(100vw, 56.25dvh); height: 100dvh; grid-template-rows: 1fr auto; padding: clamp(12px, 4vw, 32px); }
+  body.visitor .portrait { border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 30%, #3b271c, var(--bg) 75%); }
+  body.visitor .speech { min-height: 0; font-size: clamp(19px, 4vw, 30px); margin: 0 0 16px; }
+  #actor-live { transform: none; object-fit: contain; width: 100%; height: 100%; }
+  #actor { transform: none; object-fit: cover; }
+  /* Play the generated clip directly, without overlaying a second face.
+     The source is square, so leave neutral space rather than zoom/crop. */
+  .portrait:has(#actor-speech:not([hidden])),
+  body.visitor .portrait:has(#actor-speech:not([hidden])) {
+    position: relative; container-type: size; padding: 0;
+    background: var(--bg);
+  }
+  #actor-speech {
+    position: absolute; left: 50%; top: 50%;
+    width: min(100cqw, 100cqh); height: auto; aspect-ratio: 1;
+    transform: translate(-50%, -50%); object-fit: contain;
+  }
+  #actor-still { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: center; }
+  body.visitor .portrait:has(#actor-still:not([hidden])), body.visitor .portrait:has(#actor-rig:not([hidden])) { padding: 0; }
+  /* Keep the original portrait fixed. Align every mouth layer to the same
+     source-image coordinates, even when the screen crops the portrait. */
+  #actor-rig { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; container-type: size; }
+  #actor-rig img {
+    position: absolute; left: 50%; top: 50%;
+    width: max(100cqw, 56.28cqh); height: auto;
+    transform: translate(-50%, -50%);
+    pointer-events: none; display: block;
+  }
+  #actor-rig img:not([data-shape="closed"]) {
+    opacity: 0;
+    /* Limit blending to lips and immediate jaw; keep the surrounding skin fixed. */
+    mask-image: radial-gradient(ellipse 12.5% 4.6% at 50.5% 41.5%, black 55%, transparent 100%);
+    transition: opacity 85ms ease-in-out;
+  }
+  /* Calibrated against the same surrounding skin pixels in the base portrait.
+     Generated closeups were 2–7% brighter than the original. */
+  #actor-rig img[data-shape="open"] { filter: brightness(0.934); }
+  #actor-rig img[data-shape="round"] { filter: brightness(0.943); }
+  #actor-rig img[data-shape="wide"] { filter: brightness(0.981); }
+  .portrait[data-mouth="open"] #actor-rig img[data-shape="open"],
+  .portrait[data-mouth="round"] #actor-rig img[data-shape="round"],
+  .portrait[data-mouth="wide"] #actor-rig img[data-shape="wide"] { opacity: 1; }
+  /* LiveAvatar trial: a fixed portrait viewport, independent of changing captions
+     and the incoming video's intrinsic dimensions (which may not be 9:16). */
+  body.liveavatar-trial .stage { grid-template-rows: minmax(0, 1fr) 9.5rem; }
+  body.liveavatar-trial:not(.visitor) .stage { grid-template-rows: auto minmax(0, 1fr) 9.5rem; }
+  body.liveavatar-trial .stage > div:last-child { min-height: 0; overflow-y: auto; }
+  body.liveavatar-trial .portrait,
+  body.liveavatar-trial.visitor .portrait {
+    position: relative; container-type: size; padding: 0; min-width: 0;
+    background: var(--bg);
+  }
+  body.liveavatar-trial .portrait > :is(video, img, #actor-rig) {
+    position: absolute; top: 50%; left: 50%;
+    width: min(100cqw, 56.25cqh); height: min(100cqh, 177.7778cqw);
+    transform: translate(-50%, -50%);
+    object-fit: contain; object-position: center; aspect-ratio: 9 / 16;
+  }
+  body.liveavatar-trial .portrait > #actor-speech {
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    aspect-ratio: 1;
+    object-fit: contain;
+  }
+  body.liveavatar-trial #camera-preview { transform: translate(-50%, -50%) scaleX(-1); }
+  body.liveavatar-trial #actor-rig img {
+    width: 100%; height: 100%; object-fit: contain;
+  }
+  .visitor-title { font-size: clamp(28px, 6vw, 54px); color: var(--gold); font-weight: 500; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 </style>
+<link rel="stylesheet" href="css/exhibit-design.css?v=spirit-20261212d">
 </head>
 <body>
 <main class="stage">
-  <header>
+  <header class="operator-only">
     <span class="badge" data-testid="state">대기</span>
     <span class="note" data-testid="link">두 번째 화면과 연결 확인 중…</span>
   </header>
   <div class="portrait">
-    <video hidden muted playsinline></video>
+    <video id="camera-preview" hidden muted playsinline></video>
+    <video id="actor" hidden muted playsinline loop aria-hidden="true"></video>
+    <video id="actor-live" hidden autoplay playsinline></video>
+    <video id="actor-speech" hidden playsinline preload="metadata" src="assets/fortune-teller-greeting-pro.mp4"></video>
+    <img id="actor-still" src="assets/fortune-teller-portrait-v2.png" alt="관상 역학원의 할머니 관상가" hidden>
+    <div id="actor-rig" hidden aria-hidden="true"></div>
     <div id="portrait-placeholder">
-      <p>여기에 실사 관상가 영상이 들어간다<br>(세로 모니터, 9:16)</p>
-      <p class="note">상태에 따라 대기 · 말하기 · 듣기 영상이 바뀐다</p>
+      <h1 class="visitor-title" hidden>관상 역학원</h1>
+      <p class="operator-only">여기에 실사 관상가 영상이 들어간다<br>(세로 모니터, 9:16)</p>
+      <p class="note operator-only">상태에 따라 대기 · 말하기 · 듣기 영상이 바뀐다</p>
     </div>
   </div>
   <div>
     <p class="speech" data-testid="speech" role="status"></p>
+    <p id="capture-trial" class="note" hidden>정면 고정 촬영 시험 · 측면 깊이 정밀도 검증 전</p>
+    <p id="question-help" class="note" hidden>성격 · 재물운 · 연애운 · 시기운 · 인연운<br>예: “내 장점은 뭐야?”, “연애운은 어때?”, “어떤 사람과 잘 맞을까?”</p>
+    <p id="voice-status" class="note" role="status"></p>
+    <p id="voice-diagnostic" class="note" hidden></p>
+    <a id="open-camera" href="?camera=1" hidden>웹캠 체험 열기</a>
     <div class="controls" hidden>
-      <a href="analysis.html?camera=1" target="gwansanga-analysis">분석 창 열기</a>
-      <button type="button" id="start">웹캠 촬영 시작</button>
+      <a id="open-analysis" class="operator-only" href="analysis.html?camera=1&operator=1" target="gwansanga-analysis">분석 창 열기</a>
+      <button type="button" id="start">체험 시작</button>
+      <button type="button" id="voice-question" hidden>말로 질문하기</button>
       <button type="button" id="reset" hidden>처음으로</button>
     </div>
+    <p id="voice-credit" class="note" hidden>목소리: ElevenLabs(elevenlabs.io)</p>
   </div>
 </main>
 <script type="module">
   import { createBus } from "./js/bus.js";
   import { createHost } from "./js/host.js";
-  import { LINES, STATE_LABEL } from "./js/lines.js";
+  import { LINES, SPIRIT_LINES, STATE_LABEL } from "./js/lines.js?v=spirit-20261212a";
   import { isDev, mountDev } from "./js/dev.js";
+  import { bindVoiceQuestion, localVoice, playVoice, showMouth } from "./js/character/voice.js?v=spirit-20261212c";
 
   const params = new URLSearchParams(location.search);
+  const designed = params.get("design") === "1";
   const sample = params.get("sample") === "1";
   const camera = !sample && params.get("camera") === "1";
+  const operator = params.get("operator") === "1" || isDev();
+  if (designed) {
+    document.body.classList.add("designed-character");
+    const analysisLink = document.querySelector("#open-analysis");
+    const analysisParams = new URLSearchParams({ design: "1" });
+    if (camera) analysisParams.set("camera", "1");
+    if (sample) analysisParams.set("sample", "1");
+    if (operator) analysisParams.set("operator", "1");
+    analysisLink.href = "analysis.html?" + analysisParams;
+    analysisLink.classList.remove("operator-only");
+    document.querySelector("#voice-credit").hidden = !camera; // 무료 요금제로 만든 목소리는 출처를 적어야 한다
+  }
+  const frontOnly = camera && params.get("capture") !== "turn";
+  if (camera && !operator) document.body.classList.add("visitor");
+  if (!camera && !sample && !params.has("auto") && !isDev()) document.querySelector("#open-camera").hidden = false;
   const bus = createBus(sample ? "gwansanga-engine-sample" : camera ? "gwansanga-webcam" : undefined);
   const host = createHost(bus, { auto: !camera && params.get("auto") === "1" });
   const $ = (s) => document.querySelector(s);
 
-  let peers = 0;
+  const speech = $("[data-testid=speech]");
+  const voiceStatus = $("#voice-status");
+  const characterCaptions = !camera || params.get("captions") === "1";
+  let analysisLastSeen = 0;
+  const analysisConnected = () => Date.now() - analysisLastSeen < 4500;
+  const localCaptions = () => characterCaptions || !analysisConnected();
+  speech.hidden = false;
+  voiceStatus.hidden = false;
+  let captionTarget = "character";
+  function publishCaption() {
+    if (camera) bus.send({ type: "exhibit.caption", state: host.snapshot.state, target: captionTarget, text: speech.textContent, status: voiceStatus.textContent });
+  }
+  function showCaption(text, analysis = camera && host.snapshot.state === "answering") {
+    captionTarget = analysis ? "analysis" : "character";
+    speech.hidden = analysis && !localCaptions();
+    voiceStatus.hidden = analysis && !localCaptions();
+    speech.textContent = text;
+    publishCaption();
+  }
+  new MutationObserver(publishCaption).observe(voiceStatus, { childList: true, characterData: true, subtree: true });
+
+  const actor = $("#actor");
+  const actorSpeech = $("#actor-speech");
+  const actorLive = $("#actor-live");
+  const liveTrial = camera && params.get("avatar") === "liveavatar";
+  if (liveTrial) document.body.classList.add("liveavatar-trial");
+  // 홀로그램 관상 신령(시안). 불러오지 못하면 할머니 화면이 그대로 나온다.
+  let hologram = null;
+  const lines = () => (hologram ? SPIRIT_LINES : LINES);
+  let liveVisible = false;
+  const actorStill = $("#actor-still");
+  const stage = $(".portrait");
+  const rig = $("#actor-rig");
+  const mouthFrames = ["closed", "open", "round", "wide"];
+  stage.dataset.mouth = "closed";
+  let rigReady = false;
+  function playOnAnalysis(data, { signal, portrait, onStart, mouth }) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) { resolve(false); return; }
+      const id = crypto.randomUUID();
+      let timer, frame, clock, started = false;
+      const animate = () => {
+        if (!clock) return;
+        const elapsed = clock.running ? Math.max(0, Date.now() - clock.sentAt) / 1000 : 0;
+        showMouth(portrait, clock.running ? mouth(clock.time + elapsed) : undefined);
+        frame = requestAnimationFrame(animate);
+      };
+      const settle = (error, played) => {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        unsubscribe();
+        signal.removeEventListener("abort", abort);
+        showMouth(portrait);
+        if (error && !started) resolve(null); // 소리가 아직 안 났다: 이 화면에서 대신 낸다
+        else if (error) reject(new Error(error)); else resolve(played);
+      };
+      const abort = () => {
+        bus.send({ type: "exhibit.audio.stop", id });
+        settle(null, false);
+      };
+      const unsubscribe = bus.on((msg) => {
+        if (msg?.id !== id) return;
+        if (msg.type === "exhibit.audio.clock") {
+          const first = !clock; clock = msg; if (first) animate();
+        } else if (msg.type === "exhibit.audio.mouth" && !clock) {
+          if (["closed", "open", "wide", "round"].includes(msg.shape)) portrait.dataset.mouth = msg.shape;
+        } else if (msg.type === "exhibit.audio.started") {
+          if (!started) { started = true; onStart?.(); }
+          clearTimeout(timer);
+          timer = setTimeout(() => { bus.send({ type: "exhibit.audio.stop", id }); settle("분석 화면 음성 재생 시간 초과", false); }, 120000);
+        } else if (msg.type === "exhibit.audio.end") {
+          settle(msg.error || null, Boolean(msg.played));
+        }
+      });
+      signal.addEventListener("abort", abort, { once: true });
+      timer = setTimeout(() => { bus.send({ type: "exhibit.audio.stop", id }); settle("분석 화면에서 음성 켜기를 눌러 주세요.", false); }, 5000);
+      bus.send({ type: "exhibit.audio.play", id, data });
+    });
+  }
+  const speakVoice = (text, options) => playVoice(text, { ...options, voice: hologram ? "spirit" : undefined, playRemote: camera && analysisConnected() ? playOnAnalysis : undefined });
+  let fixedSpeech;
+  let videoSpeaking = false;
+  async function playGreetingVideo(signal) {
+    if (signal.aborted) return false;
+    const video = actorSpeech;
+    let started = false;
+    let finish;
+    const finished = new Promise(resolve => { finish = resolve; });
+    const end = () => finish(true);
+    const fail = () => finish(false);
+    const abort = () => { video.pause(); finish(false); };
+    video.addEventListener("ended", end, { once: true });
+    video.addEventListener("error", fail, { once: true });
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      video.currentTime = 0;
+      await video.play();
+      if (signal.aborted) return false;
+      started = true;
+      videoSpeaking = true;
+      showActor(host.snapshot.state);
+      await finished;
+      return true;
+    } catch {
+      return started;
+    } finally {
+      video.pause();
+      video.hidden = true;
+      videoSpeaking = false;
+      video.removeEventListener("ended", end);
+      video.removeEventListener("error", fail);
+      signal.removeEventListener("abort", abort);
+      showActor(host.snapshot.state);
+    }
+  }
+  function speakFixed(asset, line) {
+    fixedSpeech?.abort();
+    fixedSpeech = new AbortController();
+    const signal = fixedSpeech.signal;
+    void (async () => {
+      if (hologram) { await playVoice(line, { asset: `assets/voice-spirit/${asset}.json`, voice: "spirit", signal, portrait: stage }); return; }
+      if (asset === "greeting" && liveTrial && params.get("stream") === "1") {
+        try {
+          const { playLiveGreeting } = await import("./js/character/liveavatar.js?v=portrait-only-20261211");
+          if (await playLiveGreeting(actorLive, signal, visible => {
+            liveVisible = visible;
+            showActor(host.snapshot.state);
+          })) return;
+        } catch { /* Use the existing local greeting if the sandbox is unavailable. */ }
+      }
+      if (signal.aborted) return;
+      if (asset === "greeting" && await playGreetingVideo(signal)) return;
+      if (signal.aborted) return;
+      await playVoice(line, { asset: `assets/voice/${asset}.json`, signal, portrait: stage });
+    })();
+  }
+  let actorClip = "";
+  let renderedState;
+  function showActor(state) {
+    if (hologram) {
+      for (const node of [actor, actorLive, actorSpeech, actorStill, rig, $("#portrait-placeholder")]) node.hidden = true;
+      hologram.show(state);
+      return;
+    }
+    actorLive.hidden = !liveVisible || state !== "greeting";
+    if (!actorLive.hidden) {
+      actorSpeech.hidden = true; actorStill.hidden = true; rig.hidden = true;
+      actor.hidden = true; actor.pause(); $("#portrait-placeholder").hidden = true; return;
+    }
+    if (videoSpeaking && state === "greeting") {
+      actorSpeech.hidden = false; actorStill.hidden = true; rig.hidden = true; actor.hidden = true; actor.pause(); return;
+    }
+    actorSpeech.hidden = true;
+    const speaking = state !== "measuring";
+    actorStill.hidden = state === "measuring" || !actorStill.complete || !actorStill.naturalWidth;
+    rig.hidden = !speaking || !rigReady;
+    if (!rig.hidden) {
+      actorStill.hidden = true;
+      actorClip = "";
+      actor.pause();
+      actor.hidden = true;
+      return;
+    }
+    const clip = state === "measuring" ? "" : state === "qa" ? "listening" : "idle";
+    if (actorClip === clip) return;
+    actorClip = clip;
+    actor.hidden = true;
+    actor.pause();
+    if (!clip) {
+      actor.removeAttribute("src");
+      actor.load();
+      return;
+    }
+    actor.src = `assets/fortune-teller-${clip}.mp4`;
+    actor.play().then(() => {
+      if (actorClip !== clip) return;
+      actor.hidden = false;
+      actorStill.hidden = true;
+      $("#portrait-placeholder").hidden = true;
+    }).catch(() => {});
+  }
+
+  actorStill.addEventListener("load", () => {
+    if (!camera || hologram || host.snapshot.state === "measuring" || !actor.hidden || !actorSpeech.hidden || !actorLive.hidden || !rig.hidden) return;
+    actorStill.hidden = false;
+    $("#portrait-placeholder").hidden = true;
+  });
+
   function render(snap) {
     $("[data-testid=state]").textContent = STATE_LABEL[snap.state];
-    $("[data-testid=speech]").textContent = LINES[snap.state];
+    const continuedQuestion = camera && snap.state === "qa" && renderedState === "answering";
+    showCaption(continuedQuestion
+      ? "더 궁금한 게 있으면 물어보렴."
+      : frontOnly && snap.state === "measuring" ? "고개를 돌릴 필요 없어. 정면을 보고 잠시 기다려 보렴." : lines()[snap.state]);
+    $("#question-help").hidden = !localCaptions() || !camera || snap.state !== "qa";
+    $("#capture-trial").hidden = !frontOnly || snap.state !== "measuring";
     if (camera) {
       const measuring = snap.state === "measuring";
-      $("video").hidden = !measuring;
-      $("#portrait-placeholder").hidden = measuring;
+      $("#camera-preview").hidden = !measuring;
+      showActor(snap.state);
+      $("#portrait-placeholder").hidden = measuring || Boolean(hologram) || !actor.hidden || !actorSpeech.hidden || !actorLive.hidden || !rig.hidden || !actorStill.hidden;
+      if (renderedState !== snap.state) {
+        fixedSpeech?.abort();
+        if (["greeting", "qa", "closing"].includes(snap.state) && !continuedQuestion) speakFixed(snap.state, lines()[snap.state]);
+      }
+      renderedState = snap.state;
       $("#start").hidden = !["idle", "greeting"].includes(snap.state);
-      $("#start").textContent = snap.state === "greeting" ? "다시 촬영" : "웹캠 촬영 시작";
+      $("#start").textContent = snap.state === "idle" ? "체험 시작" : "웹캠 촬영 시작";
       $("#reset").hidden = snap.state === "idle";
     }
     updateDev?.(snap.state);
   }
   let updateDev = null;
+  if (camera && params.get("avatar") === "hologram") {
+    try {
+      const { mountHologram } = await import("./js/character/hologram.js?v=spirit-20261212g");
+      hologram = await mountHologram(stage);
+      document.body.classList.add("hologram-character");
+    } catch (error) { console.warn("홀로그램을 열지 못해 할머니 화면을 쓴다", error); }
+  }
   host.onChange(render);
   let startupError = null;
+  let exhibitSession;
   if (sample || camera) {
-    const showLine = (line) => { $("[data-testid=speech]").textContent = line; };
+    const showLine = showCaption;
     try {
       const { mountExhibitSession } = await import("./js/character/exhibit-session.js");
       const capture = camera
-        ? (await import("./js/character/webcam.js")).createWebcamCapture($("video"), showLine)
+        ? (await import("./js/character/webcam.js?v=cyber-20261212c")).createWebcamCapture(
+            $("#camera-preview"), showLine, (zone, line) => { if (!frontOnly || zone === "front") speakFixed("camera-" + zone, line); }, { frontOnly }
+          )
         : undefined;
-      await mountExhibitSession(host, bus, showLine, { capture });
+      exhibitSession = await mountExhibitSession(host, bus, showLine, {
+        capture,
+        speak: camera && localVoice ? (text, options) => speakVoice(text, { ...options, portrait: stage, onError: (reason) => {
+            $("#voice-status").textContent = params.has("voiceDebug")
+              ? "풀이 음성 오류: " + reason
+              : "목소리가 잘 안 나오니 글로 천천히 읽어 보렴.";
+          } }) : undefined,
+      });
     } catch (error) {
       startupError = "체험을 불러오지 못했습니다. 페이지를 새로고침해 주세요.";
       console.error(error);
     }
   }
   if (camera && !startupError) {
-    $("#portrait-placeholder").textContent = "분석 창을 옆에 띄운 뒤 웹캠 촬영을 시작하세요.";
+    $(".visitor-title").hidden = operator;
+    if (operator) $("#portrait-placeholder").textContent = "분석 창을 옆에 띄운 뒤 체험을 시작하세요.";
     $(".controls").hidden = false;
+    const diagnostic = $("#voice-diagnostic");
+      diagnostic.hidden = !params.has("voiceDebug");
+      bindVoiceQuestion(host, $("#voice-question"), $("#voice-status"), {
+        beforeRecord: () => fixedSpeech?.abort(),
+        onDialogue: params.get("dialogue") === "1" ? async (question, options) => {
+          const result = await exhibitSession?.ask(question, options);
+          if (result?.started) return true;
+          const text = result?.text;
+          if (!text || options.signal.aborted) return false;
+          $("#voice-status").textContent = "";
+          showCaption(text, true);
+          await speakVoice(text, { ...options, portrait: stage, onError: (reason) => {
+            $("#voice-status").textContent = params.has("voiceDebug") ? "응답 음성 오류: " + reason : "";
+          } });
+          return true;
+        } : undefined,
+        onClarify: async (text, options) => {
+          showCaption(text, true);
+          await speakVoice(text, { ...options, portrait: stage, onError: (reason) => {
+            $("#voice-status").textContent = params.has("voiceDebug") ? "응답 음성 오류: " + reason : "";
+          } });
+        },
+        diagnostic: diagnostic.hidden ? null : diagnostic,
+      });
+    if (!hologram) void Promise.all(mouthFrames.map(async (shape) => {
+      const frame = new Image();
+      frame.dataset.shape = shape;
+      frame.alt = "";
+      frame.src = shape === "closed" ? "assets/fortune-teller-portrait-v2.png" : `assets/fortune-teller-mouth-${shape}.png`;
+      await frame.decode();
+      return frame;
+    })).then((frames) => {
+      rig.replaceChildren(...frames);
+      rigReady = true;
+      showActor(host.snapshot.state);
+      if (!rig.hidden) $("#portrait-placeholder").hidden = true;
+    }).catch(() => {});
     $("#start").onclick = () => {
-      host.apply("personEntered");
-      host.apply("greetingDone");
+      host.apply(host.snapshot.state === "idle" ? "personEntered" : "greetingDone");
     };
     $("#reset").onclick = () => host.apply("reset");
     addEventListener("pagehide", () => host.apply("reset"));
   }
   if (isDev()) updateDev = mountDev(document.body, (event, data) => host.apply(event, data));
   render(host.snapshot);
-  if (startupError) $("[data-testid=speech]").textContent = startupError;
+  if (startupError) showCaption(startupError);
 
   // 다른 창(분석 화면)이 보낸 말을 받는다.
   bus.on((msg) => {
     if (msg?.type === "event" && (!camera || msg.event === "questionAsked")) host.apply(msg.event, msg.data);
+    if (msg?.type === "exhibit.analysis.heartbeat") { analysisLastSeen = Date.now(); return; }
     if (msg?.type === "hello") {
-      peers += 1;
+      analysisLastSeen = Date.now();
       $("[data-testid=link]").textContent = "분석 화면 연결됨";
       host.broadcast();
+      publishCaption();
     }
   });
 
-  setTimeout(() => {
-    if (!peers) $("[data-testid=link]").textContent = "분석 화면이 아직 열리지 않음";
-  }, 1500);
+  if (camera) setInterval(() => {
+    const connected = analysisConnected();
+    $("[data-testid=link]").textContent = connected ? "분석 화면 연결됨" : "단일 화면 모드";
+    speech.hidden = captionTarget === "analysis" && !localCaptions();
+    voiceStatus.hidden = speech.hidden;
+    $("#question-help").hidden = !localCaptions() || host.snapshot.state !== "qa";
+  }, 1000);
 </script>
 </body>
 </html>

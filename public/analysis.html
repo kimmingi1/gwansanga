@@ -17,32 +17,51 @@
   th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   th { color: var(--soft); font-weight: 400; font-size: 16px; }
   tr[data-active="true"] { color: var(--gold); background: var(--panel); }
+  #face-photos { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 18px; }
+  #face-photos figure { margin: 0; padding: 6px; border: 1px solid var(--line); }
+  #face-photos figure[data-active="true"] { border-color: var(--gold); color: var(--gold); }
+  #face-photos img { display: block; width: clamp(72px, 12vw, 165px); height: 100px; object-fit: contain; }
+  #face-photos figure[data-part="face"] img { height: 145px; }
   .sentence { font-size: 30px; line-height: 1.6; margin-top: 22px; }
   .big { font-size: 28px; color: var(--soft); margin-top: 40px; }
+  body.visitor { grid-template-columns: 1fr; }
+  body.visitor main { width: min(100%, 72rem); margin-inline: auto; padding: clamp(20px, 5vw, 72px); }
+  body.visitor h1 { color: var(--gold); font-size: clamp(30px, 6vw, 56px); }
+  body.visitor table { font-size: clamp(16px, 2.6vw, 24px); }
+  body.visitor th, body.visitor td { padding: 0.5em 0.4em; overflow-wrap: anywhere; }
+  body.visitor .sentence { font-size: clamp(23px, 4vw, 44px); margin-block: 16px 28px; }
+  #topics { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
   @media (max-width: 700px) { body { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>
+<link rel="stylesheet" href="css/exhibit-design.css?v=cyber-20261212c">
 </head>
 <body>
-<nav>
+<nav class="operator-only">
   <p class="note">관상 풀이 화면</p>
   <ol id="steps"></ol>
 </nav>
+<div id="collage" hidden></div>
 <main>
-  <p class="note" data-testid="link">캐릭터 화면과 연결 확인 중…</p>
+  <p class="note operator-only" data-testid="link">캐릭터 화면과 연결 확인 중…</p>
+  <button id="enable-audio" type="button" hidden>음성 켜기</button>
+  <p id="exhibit-caption" class="sentence" role="status" hidden></p>
+  <p id="exhibit-voice-status" class="note" role="status" hidden></p>
+  <div id="face-photos" hidden></div>
   <section id="view-idle"><p class="big">관상가가 손님을 기다리고 있다</p></section>
   <section id="view-wait" hidden><p class="big" data-testid="wait"></p></section>
   <section id="view-face" hidden>
-    <h1>얼굴 분석</h1>
-    <p class="note" id="result-note">샘플 자료입니다. 실제 측정이 아닙니다.</p>
+    <h1 id="analysis-heading">얼굴 분석</h1>
+    <p class="note operator-only" id="result-note">샘플 자료입니다. 실제 측정이 아닙니다.</p>
     <p id="headline"></p>
+    <p id="question-examples" class="note" hidden>예: “내 장점은 뭐야?”, “연애운은 어때?”, “어떤 사람과 잘 맞을까?”</p>
     <div id="topics" hidden></div>
-    <table data-testid="face-table"><thead><tr><th>부위</th><th>잰 값</th><th>보통</th><th>풀이에서 보는 방향</th></tr></thead><tbody></tbody></table>
+    <table data-testid="face-table"><thead><tr><th>부위</th><th>잰 값</th><th>보통</th><th>측정 근거</th></tr></thead><tbody></tbody></table>
   </section>
   <section id="view-answer" hidden>
     <h1 data-testid="question"></h1>
-    <p class="note" id="answer-note">샘플 자료입니다. 근거를 먼저 대고 풀이를 잇는 말투를 보여 줍니다.</p>
-    <table data-testid="evidence-table"><thead><tr><th>근거 부위</th><th>잰 값</th><th>보통</th><th>방향</th></tr></thead><tbody></tbody></table>
+    <p class="note operator-only" id="answer-note">샘플 자료입니다. 근거를 먼저 대고 풀이를 잇는 말투를 보여 줍니다.</p>
     <p class="sentence" data-testid="sentence"></p>
+    <table data-testid="evidence-table"><thead><tr><th>근거 부위</th><th>잰 값</th><th>보통</th><th>측정 근거</th></tr></thead><tbody></tbody></table>
   </section>
 </main>
 <script type="module">
@@ -55,16 +74,141 @@
 
   const $ = (s) => document.querySelector(s);
   const params = new URLSearchParams(location.search);
+  const designed = params.get("design") === "1";
   const sample = params.get("sample") === "1";
   const camera = !sample && params.get("camera") === "1";
-  const engineMode = sample || camera;
-  const bus = createBus(sample ? "gwansanga-engine-sample" : camera ? "gwansanga-webcam" : undefined);
-  const contract = engineMode ? await import("../src/contract/events.js") : null;
+  const operator = params.get("operator") === "1" || isDev();
+  if (camera && !operator) document.body.classList.add("visitor");
   let snapshot = { state: "idle", topic: null };
   let reading = null;
   let utterance = null;
   let lineIndex = -1;
   let connected = false;
+  let photoSet = null;
+  let caption = null;
+  // 시안 화면: 실제 촬영에서만 쓴다.
+  let collage = null;
+  let picked = null;
+  let waitText = "";
+  if (designed && camera) {
+    const { mountFaceCollage, REGIONS } = await import("./js/character/face-collage.js?v=cyber-20261212c");
+    document.body.classList.add("collage-mode");
+    $("#collage").hidden = false;
+    collage = mountFaceCollage($("#collage"), {
+      look: params.get("look") === "paper" ? "paper" : "cyber",
+      onPick(id) { if (snapshot.state === "qa") { picked = picked === id ? null : id; renderCollage(); } },
+    });
+    collage.partsOf = (id) => REGIONS.find((region) => region.id === id)?.parts ?? [];
+    collage.topicSlot.append($("#question-examples"), $("#topics"), $("#enable-audio"), $("#exhibit-voice-status"));
+  }
+  function renderCollage() {
+    if (!collage) return;
+    const { state } = snapshot;
+    const withReading = reading && ["analyzing", "qa", "answering", "closing"].includes(state);
+    const said = camera && caption?.state === state && caption?.target === "analysis" ? caption.text : "";
+    if (state !== "qa") picked = null;
+    $("#topics").hidden = state !== "qa" || !reading;
+    const line = state === "answering" ? utterance?.lines[lineIndex] : null;
+    const topic = state === "answering" ? TOPICS.find(({ id }) => id === snapshot.topic) : null;
+    collage.update({
+      photos: withReading && photoSet?.measurementId === reading.measurementId ? photoSet.photos : null,
+      parts: withReading ? reading.parts : [],
+      active: line?.evidence ?? (picked ? collage.partsOf(picked) : []),
+      question: topic ? topic.label + " 풀이" : "",
+      text: line?.text ?? (state === "qa" && said ? said : state === "measuring" ? waitText || "얼굴을 살피는 중" : withReading && state !== "answering" ? reading.headline : ""),
+    });
+  }
+  if (designed) {
+    document.body.classList.add("designed-analysis");
+    $("#analysis-heading").textContent = "얼굴을 읽는 방식";
+  }
+  const engineMode = sample || camera;
+  const bus = createBus(sample ? "gwansanga-engine-sample" : camera ? "gwansanga-webcam" : undefined);
+  const contract = engineMode ? await import("../src/contract/events.js") : null;
+  const audioButton = $("#enable-audio");
+  const audio = new Audio();
+  let audioEnabled = false;
+  let playing = null;
+  audioButton.hidden = !camera;
+  audioButton.addEventListener("click", () => {
+    audioEnabled = true;
+    audioButton.hidden = true;
+  });
+  function stopAudio(reason = null, played = false) {
+    if (!playing) return;
+    const { id, frame } = playing;
+    playing = null;
+    clearInterval(frame);
+    audio.pause();
+    audio.onended = null;
+    audio.onerror = null;
+    bus.send({ type: "exhibit.audio.end", id, played, error: reason });
+  }
+  async function receiveAudio(msg) {
+    if (!audioEnabled) {
+      audioButton.hidden = false;
+      bus.send({ type: "exhibit.audio.end", id: msg.id, played: false, error: "분석 화면에서 음성 켜기를 눌러 주세요." });
+      return;
+    }
+    stopAudio();
+    const session = { id: msg.id, frame: null };
+    playing = session;
+    audio.src = "data:audio/mpeg;base64," + msg.data.audio_base64;
+    audio.onended = () => { if (playing === session) stopAudio(null, true); };
+    audio.onerror = () => { if (playing === session) stopAudio("음성 파일 재생 실패"); };
+    try {
+      await audio.play();
+      if (playing !== session) return;
+      bus.send({ type: "exhibit.audio.started", id: session.id });
+      const tick = () => {
+        if (playing !== session) return;
+        bus.send({ type: "exhibit.audio.clock", id: session.id, time: audio.currentTime, sentAt: Date.now(), running: !audio.paused && !audio.ended && audio.readyState >= 3 });
+      };
+      tick();
+      session.frame = setInterval(tick, 150);
+    } catch {
+      if (playing !== session) return;
+      audioEnabled = false;
+      audioButton.hidden = false;
+      stopAudio("분석 화면에서 음성 켜기를 눌러 주세요.");
+    }
+  }
+  const photoLabels = { face: "촬영한 얼굴", eyes: "눈", leftCheek: "광대 · 화면 왼쪽", rightCheek: "광대 · 화면 오른쪽", nose: "코" };
+  const photoEvidence = { eyes: "눈", leftCheek: "광대", rightCheek: "광대", nose: "코" };
+  const photoStrip = $("#face-photos");
+
+  function renderCaption() {
+    const active = camera && caption?.state === snapshot.state && caption?.target === "analysis";
+    const captionElement = $("#exhibit-caption");
+    const statusElement = $("#exhibit-voice-status");
+    captionElement.textContent = active ? caption.text : "";
+    captionElement.hidden = !active || snapshot.state === "answering" || !caption.text;
+    statusElement.textContent = active ? caption.status : "";
+    statusElement.hidden = !active || !caption.status;
+    $("#question-examples").hidden = !camera || snapshot.state !== "qa" || !reading;
+    renderCollage();
+  }
+
+  function clearPhotos() {
+    for (const img of photoStrip.querySelectorAll("img")) URL.revokeObjectURL(img.src);
+    photoStrip.replaceChildren();
+    photoStrip.hidden = true;
+    photoSet = null;
+  }
+
+  function renderPhotos() {
+    photoStrip.hidden = !reading || photoSet?.measurementId !== reading.measurementId ||
+      !["analyzing", "qa", "answering", "closing"].includes(snapshot.state) ||
+      !photoStrip.childElementCount;
+    const evidence = snapshot.state === "answering" ? utterance?.lines[lineIndex]?.evidence ?? [] : [];
+    const parts = reading?.parts.filter(({ id }) => evidence.includes(id)).map(({ part }) => part) ?? [];
+    for (const figure of photoStrip.children) {
+      const feature = photoEvidence[figure.dataset.part];
+      figure.dataset.active = String(Boolean(feature && parts.some((part) => part.includes(feature))));
+    }
+  }
+
+  addEventListener("pagehide", clearPhotos);
   let updateDev = null;
 
   $("#steps").innerHTML = STATES.map((s) => `<li data-state="${s}">${STATE_LABEL[s]}</li>`).join("");
@@ -118,11 +262,13 @@
       $("[data-testid=sentence]").textContent = ev?.sentence ?? "";
       show("view-answer");
     }
+    renderPhotos();
+    renderCaption();
     updateDev?.(snap.state);
   }
 
   function engineRows(parts = []) {
-    return parts.map(({ id, part, display, typical, name }) => ({ id, part, measured: display, typical, note: name }));
+    return parts.map(({ id, part, display, typical, name, sentence }) => ({ id, part, measured: display, typical, note: sentence || name }));
   }
 
   function currentEvidence() {
@@ -135,12 +281,50 @@
   }
 
   bus.on((msg) => {
+    if (camera && msg?.type === "exhibit.audio.play" && typeof msg.id === "string" && typeof msg.data?.audio_base64 === "string") {
+      void receiveAudio(msg);
+      return;
+    }
+    if (camera && msg?.type === "exhibit.audio.stop") {
+      if (playing?.id === msg.id) stopAudio();
+      return;
+    }
+    if (camera && msg?.type === "exhibit.caption") {
+      if (!STATES.includes(msg.state) || typeof msg.text !== "string" || typeof msg.status !== "string" || msg.text.length > 4000 || msg.status.length > 4000) return;
+      caption = msg;
+      renderCaption();
+      return;
+    }
+    if (camera && msg?.type === "exhibit.photo") {
+      if (typeof msg.measurementId !== "string" || !msg.photos ||
+          !["analyzing", "qa", "answering", "closing"].includes(snapshot.state) ||
+          (reading && reading.measurementId !== msg.measurementId) ||
+          photoSet?.measurementId === msg.measurementId) return;
+      clearPhotos();
+      photoSet = { measurementId: msg.measurementId, photos: msg.photos };
+      for (const [part, label] of Object.entries(photoLabels)) {
+        const image = msg.photos[part];
+        if (!(image instanceof Blob) || image.type !== "image/jpeg") continue;
+        const figure = document.createElement("figure");
+        figure.dataset.part = part;
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(image);
+        img.alt = label;
+        const caption = document.createElement("figcaption");
+        caption.textContent = label;
+        figure.append(img, caption);
+        photoStrip.append(figure);
+      }
+      renderPhotos();
+      return;
+    }
     if (msg?.type === "state" || (engineMode && msg?.type === "sync")) {
       if (!msg.snapshot || (engineMode && contract.validateMessage(msg).length)) return;
       const foundHostThroughSync = engineMode && !connected && msg.type === "sync";
       connected = true;
       $("[data-testid=link]").textContent = "캐릭터 화면과 연결됨";
       snapshot = msg.snapshot;
+      if (["idle", "greeting", "measuring"].includes(snapshot.state)) { clearPhotos(); waitText = ""; }
       if (msg.type === "sync") {
         reading = msg.reading;
         utterance = msg.answer?.utterance ?? null;
@@ -152,7 +336,9 @@
     } else if (!engineMode || contract.validateMessage(msg).length) {
       return;
     } else if (msg.type === "measure.progress" && snapshot.state === "measuring") {
-      $("[data-testid=wait]").textContent = "얼굴을 살피는 중 · " + Math.round(msg.progress * 100) + "%";
+      waitText = "얼굴을 살피는 중 · " + Math.round(msg.progress * 100) + "%";
+      $("[data-testid=wait]").textContent = waitText;
+      renderCollage();
       return;
     } else if (msg.type === "reading") {
       reading = msg.reading;
@@ -175,6 +361,7 @@
 
   if (isDev()) updateDev = mountDev(document.body, (event, data) => bus.send({ type: "event", event, data }));
   bus.send({ type: "hello" });
+  if (camera) setInterval(() => bus.send({ type: "exhibit.analysis.heartbeat" }), 1500);
   setTimeout(() => {
     if (!connected) $("[data-testid=link]").textContent = "캐릭터 화면이 열려 있지 않습니다. character.html을 먼저 여세요.";
   }, 1500);
