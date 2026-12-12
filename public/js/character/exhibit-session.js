@@ -5,20 +5,30 @@ import { TOPICS } from "../config.js";
 const VALUES = { noseWidth: 25, eyeSize: 21, jawCheek: 83, lowerThird: 42 }; // ARTIFICIAL: 시연용 얼굴 비율
 const YAW = [0, 14, -14]; // ARTIFICIAL: 시연용 촬영 각도
 const RENDER_TIMEOUT_MS = 1500; // ARTIFICIAL: 분석 창 없이도 샘플 진행
-const LINE_MS = 2200; // ARTIFICIAL: 음성 없는 자막 데모
+const LINE_MS = 2200; // ARTIFICIAL: 기존 샘플 데모 간격
+// ARTIFICIAL: 실제 체험에서는 한글 약 5자/초, 최소 5초의 읽기 시간을 보장한다.
+export function readingTime(text) {
+  return Math.max(5000, Math.ceil(Array.from(text).length / 5 * 1000) + 1000);
+}
 
-export async function mountExhibitSession(host, bus, showLine, { capture } = {}) {
+export async function mountExhibitSession(host, bus, showLine, { capture, speak } = {}) {
   // ARTIFICIAL: 샘플 풀이의 문장 선택을 재현할 수 있게 고정한다.
   const engine = createEngine({ content: await loadPartsContent(), random: capture ? Math.random : () => 0.42 });
   let reading = null;
+  let history = [];
+  let preparedDialogue = null;
+  let photos = null;
   let camera = null;
   let answer = null;
   let timer;
+  let playback;
   const send = (type, payload) => bus.send(message(type, payload));
 
   function finishAnswer(outcome) {
     const { id: answerId, topic } = answer.utterance;
     answer = null;
+    playback?.abort();
+    playback = null;
     send("answer.end", { answerId, topic, outcome });
   }
 
@@ -31,16 +41,42 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
       timer = setTimeout(() => host.apply("answerDone"), 0);
       return;
     }
-    answer.index = index;
-    showLine(line.text);
-    send("speech.line", { answerId: utterance.id, topic: utterance.topic, index });
-    timer = setTimeout(showNextLine, LINE_MS);
+    // 자막과 근거 강조는 소리가 실제로 나기 시작할 때 바꾼다. 합성을 기다리는 동안 먼저 바뀌면 말과 어긋난다.
+    const begin = () => {
+      if (answer?.utterance !== utterance || answer.index === index) return;
+      answer.index = index;
+      showLine(line.text);
+      send("speech.line", { answerId: utterance.id, topic: utterance.topic, index });
+    };
+    const fallbackMs = capture ? readingTime(line.text) : LINE_MS;
+    if (!speak) {
+      begin();
+      timer = setTimeout(showNextLine, fallbackMs);
+      return;
+    }
+    const current = new AbortController();
+    playback = current;
+    const onStart = () => { if (playback === current && !current.signal.aborted) begin(); };
+    speak(line.text, { signal: current.signal, onStart }).then((played) => {
+      if (playback !== current || current.signal.aborted) return;
+      begin(); // 소리를 못 냈으면 글로 보여 준다
+      timer = setTimeout(showNextLine, played ? 700 : fallbackMs);
+    }).catch(() => {
+      if (playback !== current || current.signal.aborted) return;
+      begin();
+      timer = setTimeout(showNextLine, fallbackMs);
+    });
   }
 
   host.onChange(({ state, topic }) => {
     clearTimeout(timer);
     if (answer && state !== "answering") finishAnswer("interrupted");
-    if (state === "idle" || state === "greeting") reading = null;
+    if (state === "idle" || state === "greeting") {
+      reading = null;
+      history = [];
+      preparedDialogue = null;
+      photos = null;
+    }
     if (camera && state !== "measuring") {
       camera.stop();
       camera = null;
@@ -48,10 +84,11 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
     if (state === "measuring" && capture) {
       const run = capture(engine, (progress) => send("measure.progress", progress));
       camera = run;
-      run.finished.then((measurement) => {
+      run.finished.then(({ measurement, photos: capturedPhotos }) => {
         if (camera !== run) return;
-        if (!measurement) throw new Error("얼굴을 충분히 측정하지 못했습니다. 다시 촬영해 주세요.");
+        if (!measurement) throw new Error("얼굴을 충분히 살피지 못했구먼. 다시 찍어 보자.");
         reading = engine.read(measurement);
+        photos = capturedPhotos ?? null;
         send("measure.result", { measurement });
         host.apply("measureDone");
       }).catch((error) => {
@@ -70,6 +107,7 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
         reading = engine.read(session.finish());
       }
       if (!reading) return;
+      publishPhotos();
       send("reading", { reading });
       timer = setTimeout(() => host.apply("analysisShown"), RENDER_TIMEOUT_MS);
     }
@@ -78,14 +116,22 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
         timer = setTimeout(() => host.apply("answerDone"), 0);
         return;
       }
-      const utterance = engine.answer(reading, topic);
+      const utterance = preparedDialogue?.topic === topic ? preparedDialogue : engine.answer(reading, topic);
+      preparedDialogue = null;
       answer = { utterance, index: -1 };
       send("answer.start", { answerId: utterance.id, utterance });
       showNextLine();
     }
   });
 
-  const sync = () => send("sync", { snapshot: host.snapshot, reading, answer });
+  // Photos are ephemeral and never leave the same-origin browser channel.
+  const publishPhotos = () => {
+    if (reading && photos) bus.send({ type: "exhibit.photo", measurementId: reading.measurementId, photos });
+  };
+  const sync = () => {
+    send("sync", { snapshot: host.snapshot, reading, answer });
+    publishPhotos();
+  };
   bus.on((msg) => {
     if (msg?.type === "hello") sync();
     if (msg?.type === "rendered" && !validateMessage(msg).length &&
@@ -94,4 +140,41 @@ export async function mountExhibitSession(host, bus, showLine, { capture } = {})
     }
   });
   sync();
+  return {
+    async ask(question, { signal, topic: hint } = {}) {
+      if (!reading || host.snapshot.state !== "qa") return null;
+      const sessionReading = reading;
+      // Only spoken interpretations, never photos, measurements, or audio.
+      const candidates = Object.fromEntries(TOPICS.map(({ id }) => [id, engine.answer(reading, id)]));
+      const sources = Object.fromEntries(Object.entries(candidates).map(([id, u]) => [
+        id, u.lines.filter((line) => line.evidence.length > 0),
+      ]));
+      const context = Object.fromEntries(Object.entries(sources).map(([id, lines]) => [id, lines.map(({ text }) => text)]));
+      const response = await fetch("/api/dialogue", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, context, history, topic_hint: hint ?? null }), signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "dialogue_unavailable");
+      if (signal?.aborted || reading !== sessionReading || host.snapshot.state !== "qa") return null;
+      if (typeof result.text !== "string" || !result.text.trim()) throw new Error("dialogue_invalid_response");
+      const chosen = sources[result.evidence_topic]?.[result.evidence_index];
+      history = [...history, { question, answer: [result.text, chosen?.text].filter(Boolean).join(" ").slice(0, 600) }].slice(-6);
+      if (chosen) {
+        const base = candidates[result.evidence_topic];
+        const direct = result.text.replace(/[⟦⟧⟪⟫]/g, "");
+        const evidenceIntro = "전통 관상에서는 이런 식으로 풀이한단다.";
+        const lines = [
+          { text: direct, marked: direct, evidence: [] },
+          { text: evidenceIntro, marked: evidenceIntro, evidence: [] },
+          chosen,
+        ];
+        preparedDialogue = { ...base, lines, speech: lines.map((line) => line.text).join(" "), evidence: [...chosen.evidence], memo: [direct] };
+        const accepted = host.apply("questionAsked", { topic: base.topic });
+        if (!accepted) preparedDialogue = null;
+        return accepted ? { started: true } : null;
+      }
+      return { text: result.text };
+    },
+  };
 }
