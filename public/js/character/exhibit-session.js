@@ -11,9 +11,10 @@ export function readingTime(text) {
   return Math.max(5000, Math.ceil(Array.from(text).length / 5 * 1000) + 1000);
 }
 
-export async function mountExhibitSession(host, bus, showLine, { capture, speak } = {}) {
+export async function mountExhibitSession(host, bus, showLine, { capture, speak, wording } = {}) {
+  // wording(0~1): 미리 녹음한 풀이만 소리로 낼 때. 표현 고르기를 이 값으로 고정해, 같은 얼굴과 주제면 늘 같은 문장이 나오게 한다.
   // ARTIFICIAL: 샘플 풀이의 문장 선택을 재현할 수 있게 고정한다.
-  const engine = createEngine({ content: await loadPartsContent(), random: capture ? Math.random : () => 0.42 });
+  const engine = createEngine({ content: await loadPartsContent(), random: wording !== undefined ? () => wording : capture ? Math.random : () => 0.42 });
   let reading = null;
   let history = [];
   let preparedDialogue = null;
@@ -116,7 +117,8 @@ export async function mountExhibitSession(host, bus, showLine, { capture, speak 
         timer = setTimeout(() => host.apply("answerDone"), 0);
         return;
       }
-      const utterance = preparedDialogue?.topic === topic ? preparedDialogue : engine.answer(reading, topic);
+      const utterance = preparedDialogue?.topic === topic ? preparedDialogue
+        : engine.answer(wording === undefined ? reading : { ...reading }, topic); // 새 복사본이면 앞서 고른 주제가 표현을 바꾸지 않는다
       preparedDialogue = null;
       answer = { utterance, index: -1 };
       send("answer.start", { answerId: utterance.id, utterance });
