@@ -311,6 +311,18 @@ async function requestVoice(text, { asset, voice, signal }) {
   return jsonResponse(body);
 }
 
+/**
+ * 미리 녹음한 풀이(assets/voice-spirit/lines.json)에서 문장을 이루는 조각을 찾는다. 녹음할 양을 줄이려고 문장마다 나누고,
+ * 두 성향을 묶는 말("~과 ~가 돋보이는 사람")은 쉬는 자리에서 한 번 더 나눴다. 하나라도 없으면 null: 그 줄은 글로 나온다.
+ */
+export function recordedPieces(text, lines) {
+  const pieces = text.split(/(?<=\.) /).flatMap((sentence) => {
+    const pair = sentence.match(/^(.*손님은 .+?[가-힣](?:과|와)) (.+돋보이는 .+)$/);
+    return pair ? [pair[1] + ",", pair[2]] : [sentence];
+  });
+  return pieces.every((piece) => lines[piece]) ? pieces.map((piece) => ({ text: piece, file: lines[piece] })) : null;
+}
+
 /** voice: 서버가 아는 목소리 이름(없으면 할머니) */
 export async function playVoice(text, { asset, voice, signal, portrait, onError, onStart, playRemote }) {
   if (!asset && !localVoice) return false;

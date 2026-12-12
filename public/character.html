@@ -134,7 +134,7 @@
   import { createHost } from "./js/host.js";
   import { LINES, SPIRIT_LINES, STATE_LABEL } from "./js/lines.js?v=spirit-20261212a";
   import { isDev, mountDev } from "./js/dev.js";
-  import { bindVoiceQuestion, localVoice, playVoice, showMouth } from "./js/character/voice.js?v=spirit-20261212c";
+  import { bindVoiceQuestion, localVoice, playVoice, recordedPieces, showMouth } from "./js/character/voice.js?v=recorded-20261212a";
 
   const params = new URLSearchParams(location.search);
   const designed = params.get("design") === "1";
@@ -385,19 +385,29 @@
   if (sample || camera) {
     const showLine = showCaption;
     try {
-      const { mountExhibitSession } = await import("./js/character/exhibit-session.js");
+      const { mountExhibitSession } = await import("./js/character/exhibit-session.js?v=recorded-20261212a");
       const capture = camera
         ? (await import("./js/character/webcam.js?v=cyber-20261212c")).createWebcamCapture(
             $("#camera-preview"), showLine, (zone, line) => { if (!frontOnly || zone === "front") speakFixed("camera-" + zone, line); }, { frontOnly }
           )
         : undefined;
+      // 링크로 열면(서버 없음) 미리 녹음해 둔 풀이만 소리로 낸다. 녹음이 없는 문장은 글로 나온다.
+      const recorded = hologram && camera && !localVoice
+        ? await fetch("assets/voice-spirit/lines.json").then((response) => (response.ok ? response.json() : null)).catch(() => null)
+        : null;
       exhibitSession = await mountExhibitSession(host, bus, showLine, {
         capture,
+        wording: recorded?.wording,
         speak: camera && localVoice ? (text, options) => speakVoice(text, { ...options, portrait: stage, onError: (reason) => {
             $("#voice-status").textContent = params.has("voiceDebug")
               ? "풀이 음성 오류: " + reason
               : "목소리가 잘 안 나오니 글로 천천히 읽어 보렴.";
-          } }) : undefined,
+          } }) : recorded ? async (text, options) => {
+            for (const { text: piece, file } of recordedPieces(text, recorded.lines) ?? []) {
+              if (!await speakVoice(piece, { ...options, portrait: stage, asset: "assets/voice-spirit/lines/" + file })) return false;
+            }
+            return Boolean(recordedPieces(text, recorded.lines));
+          } : undefined,
       });
     } catch (error) {
       startupError = "체험을 불러오지 못했습니다. 페이지를 새로고침해 주세요.";
