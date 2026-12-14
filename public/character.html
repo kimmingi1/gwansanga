@@ -92,7 +92,7 @@
   .visitor-title { font-size: clamp(28px, 6vw, 54px); color: var(--gold); font-weight: 500; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 </style>
-<link rel="stylesheet" href="css/exhibit-design.css?v=spirit-20261212d">
+<link rel="stylesheet" href="css/exhibit-design.css?v=polish-20261214a">
 </head>
 <body>
 <main class="stage">
@@ -102,6 +102,12 @@
   </header>
   <div class="portrait">
     <video id="camera-preview" hidden muted playsinline></video>
+    <svg id="capture-guide" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path class="shade" fill-rule="evenodd" d="M-2000 -2000H3080V3920H-2000ZM540 330C840 330 965 580 965 880C965 1240 765 1540 540 1540C315 1540 115 1240 115 880C115 580 240 330 540 330Z"/>
+      <path class="track" d="M540 330C840 330 965 580 965 880C965 1240 765 1540 540 1540C315 1540 115 1240 115 880C115 580 240 330 540 330Z"/>
+      <path class="filled" pathLength="100" d="M540 330C840 330 965 580 965 880C965 1240 765 1540 540 1540C315 1540 115 1240 115 880C115 580 240 330 540 330Z"/>
+      <path class="track" d="M540 262V310M540 1560V1600M48 880H95M985 880H1032"/>
+    </svg>
     <video id="actor" hidden muted playsinline loop aria-hidden="true"></video>
     <video id="actor-live" hidden autoplay playsinline></video>
     <video id="actor-speech" hidden playsinline preload="metadata" src="assets/fortune-teller-greeting-pro.mp4"></video>
@@ -115,7 +121,7 @@
   </div>
   <div>
     <p class="speech" data-testid="speech" role="status"></p>
-    <p id="capture-trial" class="note" hidden>정면 고정 촬영 시험 · 측면 깊이 정밀도 검증 전</p>
+    <p id="capture-trial" class="note operator-only" hidden>정면 고정 촬영 시험 · 측면 깊이 정밀도 검증 전</p>
     <p id="question-help" class="note" hidden>성격 · 재물운 · 연애운 · 시기운 · 인연운<br>예: “내 장점은 뭐야?”, “연애운은 어때?”, “어떤 사람과 잘 맞을까?”</p>
     <p id="voice-status" class="note" role="status"></p>
     <p id="voice-diagnostic" class="note" hidden></p>
@@ -132,7 +138,7 @@
 <script type="module">
   import { createBus } from "./js/bus.js";
   import { createHost } from "./js/host.js";
-  import { LINES, SPIRIT_LINES, STATE_LABEL } from "./js/lines.js?v=spirit-20261212a";
+  import { LINES, SPIRIT_LINES, STATE_LABEL } from "./js/lines.js?v=polish-20261214a";
   import { isDev, mountDev } from "./js/dev.js";
   import { bindVoiceQuestion, localVoice, playVoice, recordedPieces, showMouth } from "./js/character/voice.js?v=recorded-20261212a";
 
@@ -387,7 +393,7 @@
     try {
       const { mountExhibitSession } = await import("./js/character/exhibit-session.js?v=recorded-20261212a");
       const capture = camera
-        ? (await import("./js/character/webcam.js?v=cyber-20261212c")).createWebcamCapture(
+        ? (await import("./js/character/webcam.js?v=polish-20261214a")).createWebcamCapture(
             $("#camera-preview"), showLine, (zone, line) => { if (!frontOnly || zone === "front") speakFixed("camera-" + zone, line); }, { frontOnly }
           )
         : undefined;

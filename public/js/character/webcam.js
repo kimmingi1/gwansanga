@@ -68,6 +68,7 @@ export function createWebcamCapture(video, showLine, speakDirection = () => {}, 
     };
     let lastUpdate = -Infinity;
     let spokenZone;
+    video.parentElement?.style.setProperty("--capture", "0");
 
     const finished = (async () => {
       let result;
@@ -86,6 +87,7 @@ export function createWebcamCapture(video, showLine, speakDirection = () => {}, 
               ? (ADVICE[reason] ?? (reason === "yaw" ? "고개를 돌리지 말고 정면을 바라보렴." : "정면을 보고 잠시만 가만히 있어 보렴.") + " (" + Math.round(progress * 100) + "%)")
               : ADVICE[reason] ?? DIRECTION[nextZone] ?? "어디 보자, 얼굴을 살피고 있어.";
             showLine(guidance);
+            video.parentElement?.style.setProperty("--capture", progress.toFixed(3)); // 얼굴 테두리가 차오르는 정도
             if (nextZone !== spokenZone && Object.hasOwn(DIRECTION, nextZone) && (!frontOnly || nextZone === "front")) {
               spokenZone = nextZone;
               speakDirection(nextZone, DIRECTION[nextZone]);

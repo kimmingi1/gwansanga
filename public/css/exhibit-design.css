@@ -225,3 +225,38 @@ body.hologram-character .speech { color: #fff; font-family: "Booth Sans", "Malgu
 body.hologram-character .note { color: #9fc9dc; }
 body.hologram-character .controls :is(button, #open-analysis) { padding: 8px 14px; text-decoration: none; border: 1px solid #19f0ff; border-radius: 0; color: #19f0ff; background: #04202c; }
 body.hologram-character .controls #start, body.hologram-character .controls #voice-question { border-color: #8fe9ff; color: #100b00; background: #8fe9ff; }
+
+/* 2026-12-14 다듬기: 빈 화면의 선 얼굴, 주제 단추, 신령 화면을 꽉 채우기 */
+.fc-sketch { display: block; width: 100%; height: 100%; padding: 6px; fill: none; stroke: currentColor; stroke-width: 1.8; opacity: 0.6; }
+.fc-sketch path { vector-effect: non-scaling-stroke; }
+.fc-cyber:not(.fc-tight) .fc-tile { height: clamp(34px, 6.9vh, 80px); }
+.fc-tile:has(img:not([hidden])) .fc-sketch { display: none; }
+.fc-ghost { opacity: 0.38; }
+.fc-found { stroke-width: 3.2; filter: drop-shadow(0 0 7px currentColor); color: var(--cyan, #2a26b8); }
+.fc-reading { text-wrap: pretty; }
+.fc-cyber .fc-topics #topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.fc-cyber .fc-topics #topics[hidden] { display: none; }
+.fc-cyber .fc-topics #topics button { padding: 0.5em 0; font-size: clamp(16px, 2.4vh, 28px); font-weight: 700; }
+.fc-cyber .fc-topics #enable-audio { padding: 4px 12px; border-color: #f6ff3c99; color: var(--acid); background: #0000; font-size: clamp(12px, 1.5vh, 17px); }
+
+body.hologram-character .stage, body.hologram-character.visitor .stage { position: relative; display: block; padding: 0; border: 0; overflow: hidden; container-type: size; }
+body.hologram-character .stage > header { position: absolute; z-index: 3; inset: 12px 16px auto; }
+body.hologram-character .portrait, body.hologram-character.visitor .portrait { position: absolute; inset: 0; border: 0; box-shadow: none; }
+body.hologram-character .portrait::after { content: "觀相"; position: absolute; right: 5cqw; top: 4cqh; writing-mode: vertical-rl; font: 700 4.6cqw/1 Batang, serif; letter-spacing: 0.14em; color: #8fe9ff; text-shadow: 0 0 14px #1c8dff; opacity: 0.8; }
+body.hologram-character .stage > div:last-child {
+  position: absolute; z-index: 2; inset: auto 0 0; display: flex; flex-direction: column; align-items: center; gap: 1.6cqh;
+  padding: 9cqh 7cqw 2.4cqh; text-align: center; background: linear-gradient(#01030b00, #01030bd9 42%, #01030b);
+}
+body.hologram-character .stage > div:last-child > p { margin: 0; }
+body.hologram-character .speech, body.hologram-character.visitor .speech { margin: 0; font-size: clamp(19px, 4.5cqw, 52px); font-weight: 700; line-height: 1.42; word-break: keep-all; text-wrap: balance; }
+body.hologram-character .controls { justify-content: center; align-items: center; gap: 2cqw; }
+body.hologram-character .controls :is(button, #open-analysis) { padding: 0.4em 1em; border-color: #8fe9ff55; color: #9fd9ee; background: #04122499; font-size: clamp(13px, 1.9cqw, 22px); line-height: 1.5; }
+body.hologram-character .controls #start, body.hologram-character .controls #voice-question { order: -1; padding: 0.55em 1.7em; font-size: clamp(17px, 3.2cqw, 36px); font-weight: 700; border-color: #8fe9ff; color: #03121f; background: #8fe9ff; box-shadow: 0 0 30px #3aa8ff88; }
+body.hologram-character #voice-credit { font-size: clamp(10px, 1.3cqw, 15px); opacity: 0.6; }
+#capture-guide { display: none; }
+body.hologram-character #camera-preview { object-fit: cover; filter: saturate(0.75) contrast(1.05); }
+body.hologram-character #camera-preview:not([hidden]) + #capture-guide { display: block; position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
+#capture-guide .shade { fill: #020a24c7; }
+#capture-guide .track { fill: none; stroke: #8fe9ff77; stroke-width: 4; }
+#capture-guide .filled { fill: none; stroke: #8ff4ff; stroke-width: 12; stroke-linecap: round; stroke-dasharray: calc(var(--capture, 0) * 100) 101; filter: drop-shadow(0 0 14px #19c8ff); transition: stroke-dasharray 0.3s linear; }
+body.hologram-character #voice-status { font-size: clamp(14px, 2.2cqw, 26px); }
