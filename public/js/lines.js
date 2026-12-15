@@ -14,6 +14,7 @@ export const LINES = {
 // 홀로그램 신령 시안(avatar=hologram)의 대사. 적지 않은 것은 위와 같다. 인사말은 2026-12-12 사람이 들어 보고 골랐다.
 export const SPIRIT_LINES = {
   ...LINES,
+  idle: "궁금한 게 있으면, 이리 와서 앉아 봐.",
   greeting: "왔구나. 기다리고 있었어. 이리 편히 앉아 봐. 얼굴 좀 찬찬히 살펴볼게.",
 };
 

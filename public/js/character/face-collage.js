@@ -21,6 +21,20 @@ export const REGIONS = [
 ];
 export const regionOf = (partId) => REGIONS.find(({ parts }) => parts.includes(partId))?.id ?? null;
 
+// 사진이 없을 때 그리는 선 얼굴(한 장면 = 960×760, 얼굴은 FACE 자리). 실제 측정이 아니라 자리 안내다. ARTIFICIAL
+const SKETCH = [
+  "M455 115C590 115 648 225 648 350C648 500 560 635 455 635C350 635 262 500 262 350C262 225 320 115 455 115Z",
+  "M300 292C330 268 375 264 418 282M492 282C535 264 580 268 610 292",
+  "M312 340C335 316 385 316 410 344C385 360 337 360 312 340ZM500 344C525 316 575 316 598 340C573 360 525 360 500 344Z",
+  "M361 324a15 15 0 1 0 .1 0M549 324a15 15 0 1 0 .1 0",
+  "M436 340C432 390 418 420 412 440C410 462 432 462 455 468C478 462 500 462 498 440C492 420 478 390 474 340",
+  "M448 480V500M462 480V500",
+  "M385 530C410 518 440 514 455 520C470 514 500 518 525 530C500 560 410 560 385 530ZM385 530C430 534 480 534 525 530",
+  "M425 590C445 600 465 600 485 590",
+].join("");
+// 부위 칸에 보일 선 얼굴의 자리: x, y, 너비, 높이
+const SKETCH_VIEW = { forehead: [277, 108, 355, 190], brow: [285, 235, 160, 80], eye: [285, 300, 120, 68], nose: [375, 385, 160, 95], cheek: [245, 318, 225, 120], philtrum: [385, 455, 140, 75], mouth: [370, 495, 170, 80], chin: [345, 555, 220, 95], outline: [180, 95, 550, 560] };
+
 // 오려 낸 조각: 꼭짓점, 이름표 자리, 조각 안의 점. 시안 그림의 자리를 그대로 옮겼다.
 const CUTOUTS = [
   { region: "eye", photo: "eye", points: [[700, 139], [928, 117], [898, 312], [640, 287]], label: [880, 52], bend: [782, 68], pin: [738, 226], from: "eyeRightOuter", to: [646, 275] },
@@ -115,7 +129,7 @@ export function mountFaceCollage(root, { onPick = () => {}, look = "cyber" } = {
     const image = document.createElement("img");
     image.alt = "";
     image.hidden = true;
-    const button = html("button", "", html("span", "fc-tile", image), html("span", "", region.label));
+    const button = html("button", "", html("span", "fc-tile", el("svg", { class: "fc-sketch", viewBox: SKETCH_VIEW[region.id].join(" "), "aria-hidden": "true" }, el("path", { d: SKETCH })), image), html("span", "", region.label));
     button.type = "button";
     button.onclick = () => onPick(region.id);
     grid.append(button);
@@ -149,11 +163,14 @@ export function mountFaceCollage(root, { onPick = () => {}, look = "cyber" } = {
     urls = {};
   }
 
-  // 사진이 없을 때(대기, 촬영 중): 선으로만 그린 빈 얼굴
+  // 사진이 없을 때(대기, 촬영 중): 선으로만 그린 빈 얼굴. 촬영이 진행된 만큼 위에서부터 밝아진다.
+  const readArea = el("rect", { x: 200, y: 100, width: 520, height: 0 });
   function drawEmpty() {
     marks = new Map();
     scene.replaceChildren(
-      el("ellipse", { class: "fc-line", cx: FACE.x, cy: FACE.y, rx: 196, ry: FACE.height / 2 }),
+      el("path", { class: "fc-line fc-ghost", d: SKETCH }),
+      el("clipPath", { id: "fc-read" }, readArea),
+      el("path", { class: "fc-line fc-found", d: SKETCH, "clip-path": "url(#fc-read)" }),
       el("circle", { class: "fc-line fc-thin", cx: FACE.x, cy: FACE.y, r: 300 }),
       el("path", { class: "fc-line fc-thin", d: path([[FACE.x, 20], [FACE.x, 740]]) }),
       ...[0.36, 0.67].map((k) => el("path", { class: "fc-line fc-thin fc-dash", d: path([[150, FACE.y + FACE.height * (k - 0.5)], [770, FACE.y + FACE.height * (k - 0.5)]]) })));
@@ -283,7 +300,8 @@ export function mountFaceCollage(root, { onPick = () => {}, look = "cyber" } = {
      * photos: 이번 측정의 사진 묶음(없으면 null). parts: Reading.parts. active: 지금 말하는 엔진 부위 id 목록.
      * text: 붉은 칸에 쓸 글(없으면 작품의 물음). question: 그 위 작은 제목.
      */
-    update({ photos, parts = [], active = [], text, question: heading = "" }) {
+    update({ photos, parts = [], active = [], text, question: heading = "", progress = 0 }) {
+      readArea.setAttribute("height", (550 * Math.min(1, Math.max(0, progress))).toFixed(1));
       const byId = new Map(parts.map((part) => [part.id, part]));
       const key = photos && parts.length ? photos : null;
       if (shown !== key) {

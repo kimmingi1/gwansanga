@@ -33,7 +33,7 @@
   #topics { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
   @media (max-width: 700px) { body { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>
-<link rel="stylesheet" href="css/exhibit-design.css?v=cyber-20261212c">
+<link rel="stylesheet" href="css/exhibit-design.css?v=polish-20261214a">
 </head>
 <body>
 <nav class="operator-only">
@@ -90,8 +90,9 @@
   let collage = null;
   let picked = null;
   let waitText = "";
+  let progress = 0;
   if (designed && camera) {
-    const { mountFaceCollage, REGIONS } = await import("./js/character/face-collage.js?v=cyber-20261212c");
+    const { mountFaceCollage, REGIONS } = await import("./js/character/face-collage.js?v=polish-20261214a");
     document.body.classList.add("collage-mode");
     $("#collage").hidden = false;
     collage = mountFaceCollage($("#collage"), {
@@ -111,6 +112,7 @@
     const line = state === "answering" ? utterance?.lines[lineIndex] : null;
     const topic = state === "answering" ? TOPICS.find(({ id }) => id === snapshot.topic) : null;
     collage.update({
+      progress: state === "measuring" ? progress : 0,
       photos: withReading && photoSet?.measurementId === reading.measurementId ? photoSet.photos : null,
       parts: withReading ? reading.parts : [],
       active: line?.evidence ?? (picked ? collage.partsOf(picked) : []),
@@ -324,7 +326,7 @@
       connected = true;
       $("[data-testid=link]").textContent = "캐릭터 화면과 연결됨";
       snapshot = msg.snapshot;
-      if (["idle", "greeting", "measuring"].includes(snapshot.state)) { clearPhotos(); waitText = ""; }
+      if (["idle", "greeting", "measuring"].includes(snapshot.state)) { clearPhotos(); waitText = ""; progress = 0; }
       if (msg.type === "sync") {
         reading = msg.reading;
         utterance = msg.answer?.utterance ?? null;
@@ -336,6 +338,7 @@
     } else if (!engineMode || contract.validateMessage(msg).length) {
       return;
     } else if (msg.type === "measure.progress" && snapshot.state === "measuring") {
+      progress = msg.progress;
       waitText = "얼굴을 살피는 중 · " + Math.round(msg.progress * 100) + "%";
       $("[data-testid=wait]").textContent = waitText;
       renderCollage();
