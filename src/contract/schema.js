@@ -88,6 +88,8 @@ export function validatePart(part) {
   check(p, in01(part?.confidence), "confidence");
   check(p, typeof part?.nearBoundary === "boolean", "nearBoundary");
   check(p, typeof part?.sentence === "string", "sentence");
+  // 말로 하는 근거 한 줄: 있으면 글자이고 수치(숫자)가 없어야 한다(DECISIONS 7)
+  check(p, part?.spoken === undefined || (isStr(part.spoken) && !/[0-9]/.test(part.spoken)), "spoken");
   check(p, Array.isArray(part?.draw), "draw");
   return p;
 }
@@ -119,5 +121,6 @@ export function validateUtterance(u, reading = null) {
   });
   check(p, isStr(u?.speech) && !/[⟦⟧⟪⟫]/.test(u.speech), "speech");
   check(p, Array.isArray(u?.evidence) && (!ids || u.evidence.every((id) => ids.has(id))), "evidence");
+  check(p, u?.exhausted === undefined || (typeof u.exhausted === "boolean" && (!u.exhausted || u.evidence?.length === 0)), "exhausted");
   return p;
 }

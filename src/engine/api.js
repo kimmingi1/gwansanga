@@ -52,6 +52,35 @@ const ADDRESS_TOKEN = "\u0001";
 // 여기서만 다른 값을 쓰면 부위 이름과 문장이 어긋난다. 기준값을 바꿀 때는 calibration.js와 CALIBRATION_VERSION을 고친다.
 const calibration = CALIBRATION;
 
+/** 안쪽 풀이에서 keep을 통과한 부위만 남긴 것. 말투 주머니(bags)는 원래 것과 함께 쓴다. */
+function withoutParts(engineReading, keep) {
+  const bags = (engineReading.bags ??= {});
+  return {
+    ...engineReading,
+    bags,
+    read: engineReading.read.filter(keep),
+    reasons: engineReading.reasons.filter(keep),
+    said: engineReading.said.filter(keep),
+    order: Object.fromEntries(Object.entries(engineReading.order).map(([k, list]) => [k, list.filter(keep)])),
+  };
+}
+
+/**
+ * 부위 하나를 말로 하는 근거 한 줄(수치 없음, 관상가 말투). Reading.parts[].sentence에는 잰 수치가 들어 있어 음성 합성에
+ * 보내면 안 되므로(DECISIONS 7) 말로는 이것을 쓴다. 이름의 괄호 풀이("(상정)")는 소리로 읽기 어려워 뗀다.
+ * ARTIFICIAL: 말틀은 Claude가 정한 것(DECISIONS 1의 반말).
+ */
+export function spokenOf(card) {
+  const say = (s) => s.replace(/\s*\([^)]*\)/g, "").trim();
+  const part = say(card.part);
+  const name = say(card.name);
+  // "눈썹과 눈 사이가 넓음"처럼 "~음"으로 끝나는 이름은 문장으로 바꾼다
+  const clause = /넓음$/.test(name) ? name.replace(/넓음$/, "넓어") : /좁음$/.test(name) ? name.replace(/좁음$/, "좁아") : `${name}${hasFinal(name) ? "이야" : "야"}`;
+  const looked = `${part}${hasFinal(part) ? "을" : "를"} 재 보니 ${clause}.`;
+  return card.dir === "middle" ? `${looked} 여느 사람들과 크게 다르지 않아.` : looked;
+}
+const hasFinal = (word) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code <= 11171 && code % 28 !== 0; };
+
 export function createEngine({ content, random = Math.random, now = Date.now, address = "손님" } = {}) {
   if (!content?.cards) throw new Error("createEngine: parts.json 내용(content)이 필요합니다. loadPartsContent()로 읽으세요.");
   const inside = new WeakMap(); // 공개 Reading → 엔진 안쪽 풀이(답을 만들 때 다시 씀)
@@ -205,14 +234,20 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
       confidence,
       nearBoundary,
       sentence: card.mine,
+      spoken: spokenOf(card),
       gist: card.gist,
       readings: card.readings,
       draw: card.draw,
     };
   }
 
-  /** 한 주제의 답. topic은 schema.js TOPICS의 id(character, money, love, timing, bond). */
-  function answer(reading, topic) {
+  /**
+   * 한 주제의 답. topic은 schema.js TOPICS의 id(character, money, love, timing, bond).
+   * exclude: 이미 말한 근거 부위 id 목록(앞선 답의 evidence). 그 부위는 이 답에서 말하지 않는다. 말할 부위가 하나도 남지
+   * 않으면 부위 없이 하는 말(얼굴에 두드러진 곳이 없을 때와 같은 말)로 답하고 exhausted를 true로 둔다. 모르는 id는 무시한다.
+   */
+  function answer(reading, topic, { exclude = [] } = {}) {
+    if (!Array.isArray(exclude) || !exclude.every((id) => typeof id === "string")) throw new Error("answer: exclude는 부위 id 목록이어야 합니다");
     const t = topicById(topic);
     if (!t) throw new Error(`알 수 없는 주제: ${topic}`);
     let engineReading = inside.get(reading);
@@ -222,7 +257,12 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
       engineReading = readingFor(values, reading.age ?? null, content, random);
       inside.set(reading, engineReading);
     }
-    const { lines, memo } = speak(engineReading, t.engine, ADDRESS_TOKEN, random);
+    // 뺄 부위: id를 이름으로 바꿔(강도 말 "살짝", "꽤"는 떼고) 안쪽 풀이의 부위 목록에서 걸러 낸다. 말투를 고르는 주머니(bags)는
+    // 원래 풀이와 함께 써서, 이어 묻더라도 같은 말틀이 되풀이되지 않게 한다
+    const skip = new Set(reading.parts.filter((p) => exclude.includes(p.id)).map((p) => p.name.replace(BARE, "")));
+    const keep = (p) => !skip.has(p.name.replace(BARE, ""));
+    const source = skip.size ? withoutParts(engineReading, keep) : engineReading;
+    const { lines, memo } = speak(source, t.engine, ADDRESS_TOKEN, random);
     // 근거 부위: 문장 안의 강조 표시(⟦…⟧) 가운데 부위 이름과 꼭 같은 것만 센다. 엔진은 부위를 말할 때
     // 늘 그 이름을 ⟦⟧로 감싼다(spoken.js의 seen, bareName). 글 전체에서 부분 문자열을 찾으면 성향 말 속에
     // 부위 이름이 섞여도 근거로 잡히므로 쓰지 않는다. 부위를 말하지 않는 줄은 근거가 빈 배열이다.
@@ -245,6 +285,7 @@ export function createEngine({ content, random = Math.random, now = Date.now, ad
       speech: out.map((l) => l.text).join(" "),
       evidence: [...new Set(out.flatMap((l) => l.evidence))],
       memo: memo.map((m) => plainText(m)),
+      exhausted: skip.size > 0 && !out.some((l) => l.evidence.length),
     };
   }
 
