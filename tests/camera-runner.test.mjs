@@ -308,6 +308,12 @@ test("정면만(FRONT_ONLY, 이슈 #35): 고개를 돌리지 않아도 정면 �
   const refused = { ...fakeVideo(), play: () => Promise.reject(new Error("play")) };
   await assert.rejects(runCamera({ engine: createEngine({ content }), video: refused, reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onPlaying: () => { played += 1; }, ...quick }).finished);
   assert.equal(played, 1, "play()가 거부되면 불리지 않는다");
+  // 두 콜백 안에서 cut()하면 곧바로 끝나지만 모인 장면이 0장이라 최소 장면 규칙대로 failed, reason none(CONTRACT 2절)
+  let cutRun;
+  cutRun = runCamera({ engine: createEngine({ content }), video: stuck, reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onStream: () => cutRun.cut(), ...quick });
+  assert.deepEqual(await cutRun.finished, { outcome: "failed", measurement: null, reason: "none" });
+  cutRun = runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(list), openStream: fakeCamera().open, now: clock(33), onPlaying: () => cutRun.cut(), ...quick });
+  assert.deepEqual(await cutRun.finished, { outcome: "failed", measurement: null, reason: "none" });
   // 같은 정면 얼굴은 고개 돌리기 방식과 같은 풀이가 나온다(표준 얼굴은 보정 오차가 없다)
   const turned = await runCamera({ engine: createEngine({ content }), video: fakeVideo(), reader: scenes(Array.from({ length: 600 }, (_, i) => face([0, 0, 0, 14, 14, -14, -14][i % 7]))), openStream: fakeCamera().open, now: clock(33), ...quick }).finished;
   assert.equal(engine.read(measurement).headline, engine.read(turned.measurement).headline);
